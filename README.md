@@ -33,10 +33,10 @@ candidate.
   once and reuses it. A 1.5 s ensure-loop re-creates the widget if Gemini
   replaces `document.body`; it respects `showWidget=false`.
 - Verified on 2026-12-13: typed text survived switching ChatGPT → DeepSeek →
-  ChatGPT; ChatGPT chat-to-chat reset went `0.9% → — → 1.7%`; a new ChatGPT
-  chat showed `—`, not the previous chat's value; Gemini's in-page widget now
-  exists and shows `0.4%` on a real chat; badge updated from a local test page
-  at 12/55/91%; reload reloaded the active tab.
+  ChatGPT; ChatGPT chat-to-chat reset went `0.9% → — → новое значение`;
+  a new ChatGPT chat stayed `—` instead of inheriting the previous chat; Gemini's in-page
+  widget now exists and shows `0.4%` on a real chat; badge updated from a local
+  test page at 12/55/91%; reload reloaded the active tab.
 
 ## What it is not
 
@@ -148,9 +148,9 @@ Tauri window "hub"
 - Gemini's widget now survives body replacement via the ensure-loop, but a
   future CSP that disallows every Trusted Types policy name would still block
   the markup parser. The top bar fallback would keep working.
-- ChatGPT's DOM adapter can still read the previous conversation's hidden tree
-  on `/`; the hub hides the stale in-page widget and blanks the top bar, but
-  the underlying adapter should eventually ignore hidden nodes.
+- ChatGPT's DOM adapter now ignores hidden/aria-hidden previous-conversation
+  nodes and does not use the legacy sidebar fallback on `/`. A real chat still
+  reports its percentage; an empty new chat stays `—`.
 - Memory is significant. With a local test page: lazy startup (bar + one
   content webview) used about **353 MB** of WebView2 working set; after opening
   all four tabs (five webviews) it grew to about **574 MB**. Real AI sites are
@@ -164,9 +164,7 @@ Tauri window "hub"
 1. Verify manual login and a real chat with the extension widget on all four
    sites. Claude's Cloudflare challenge and Gemini's Google 2FA are the two
    likely blockers.
-2. Fix the extension-level ChatGPT adapter (ignore hidden/old conversation
-   nodes), so the in-page widget matches the hub top bar.
-3. Measure memory with four real signed-in sites; if it is still too heavy,
+2. Measure memory with four real signed-in sites; if it is still too heavy,
    consider closing inactive webviews or a smaller per-site profile strategy.
 4. Add a per-site health check and a "refresh extension bundle" script.
 4. Add a unified "all chats" view only after the tab spike is validated.
