@@ -431,6 +431,7 @@ fn add_site_webview(
         .user_agent(USER_AGENT)
         .additional_browser_args(PAKE_BROWSER_ARGS)
         .initialization_script(HUB_BUNDLE)
+        .disable_drag_drop_handler()
         .focused(false)
         .on_navigation(nav_allowed)
         .on_new_window(move |url, features| open_popup(&app_for_popup, url, features))
