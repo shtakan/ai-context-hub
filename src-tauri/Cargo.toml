@@ -1,0 +1,24 @@
+[package]
+name = "ai-context-hub"
+version = "0.1.0"
+description = "Spike: one Tauri window with tabs for four AI chat sites"
+authors = ["shtakan"]
+edition = "2021"
+rust-version = "1.85"
+
+[lib]
+name = "ai_context_hub_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "=2.7.6", features = [] }
+
+[dependencies]
+tauri = { version = "=2.12.7", features = [] }
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+opt-level = "z"
+strip = true
+panic = "abort"

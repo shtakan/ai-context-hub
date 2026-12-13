@@ -1,0 +1,882 @@
+{
+  "ext_name": {
+    "message": "AI Context Monitor"
+  },
+  "ext_description": {
+    "message": "Reads AI chat pages, counts tokens locally, keeps chat history and auto-exports it to a file; data stays on your device."
+  },
+  "content_widget_loading": {
+    "message": "Loading context..."
+  },
+  "content_a11y_circle_initial": {
+    "message": "Open context threshold panel"
+  },
+  "content_a11y_circle_label": {
+    "message": "AI Context Monitor: $1% context used, $2"
+  },
+  "content_a11y_status_ok": {
+    "message": "ok"
+  },
+  "content_a11y_status_warning": {
+    "message": "warning"
+  },
+  "content_a11y_status_critical": {
+    "message": "critical"
+  },
+  "content_panel_auto_label": {
+    "message": "Auto threshold"
+  },
+  "content_panel_placeholder": {
+    "message": "Auto"
+  },
+  "content_panel_spin_up": {
+    "message": "increase threshold"
+  },
+  "content_panel_spin_down": {
+    "message": "decrease threshold"
+  },
+  "content_panel_pct_auto": {
+    "message": "% of Auto"
+  },
+  "content_panel_snap_btn": {
+    "message": "📌 Current = 100%"
+  },
+  "content_panel_auto_btn": {
+    "message": "↺ Auto"
+  },
+  "content_panel_hint": {
+    "message": "Threshold as a % of the Auto threshold (the estimated point where the model starts to forget). 100% = same as Auto. Lower = stricter: colors and % are calculated from this threshold. Example: a 10% threshold → yellow when Auto≈5%, red at Auto≈8%."
+  },
+  "content_panel_threshold": {
+    "message": "Threshold $1% = $2 tokens"
+  },
+  "content_panel_auto_status": {
+    "message": "Auto threshold: $1 tokens (= 100% in the field)"
+  },
+  "content_tooltip_limit_pct": {
+    "message": "Limit: $1% of Auto = $2 tokens"
+  },
+  "content_tooltip_limit_auto": {
+    "message": "Limit: Auto = $1 tokens"
+  },
+  "content_tooltip_model": {
+    "message": "Model: $1"
+  },
+  "content_tooltip_tokens": {
+    "message": "Tokens: $1"
+  },
+  "content_tooltip_window": {
+    "message": "Model window: $1"
+  },
+  "content_tooltip_dialog": {
+    "message": "Conversation: $1 tokens ($2% of window)"
+  },
+  "content_tooltip_provider_input": {
+    "message": "Sent to model: $1 ($2% of window, via SSE)"
+  },
+  "content_tooltip_provider_unknown": {
+    "message": "Sent to model: — (appears after a model reply)"
+  },
+  "content_tooltip_history_loading": {
+    "message": "Loading full history…"
+  },
+  "content_tooltip_history_loading_count": {
+    "message": "Messages received: $1"
+  },
+  "content_tooltip_history_partial": {
+    "message": "History is still loading: partial estimate ($1 messages)"
+  },
+  "content_tooltip_archive": {
+    "message": "Archive incl. web panels: $1 ($2% of window)"
+  },
+  "content_tooltip_compaction": {
+    "message": "Qwen compressed the conversation $1x: the model received $2% of its volume"
+  },
+  "content_tooltip_saturated": {
+    "message": "Context full (platform signal)"
+  },
+  "content_source_label": {
+    "message": "Source: $1"
+  },
+  "content_tooltip_attachments": {
+    "message": "Attachments ≈ $1 tokens"
+  },
+  "content_tooltip_attach_images": {
+    "message": "· images: $1 pcs ≈ $2 (2 tiles each)"
+  },
+  "content_tooltip_attach_files": {
+    "message": "· files: $1 pcs ≈ $2 (estimated)"
+  },
+  "content_source_archive": {
+    "message": "archive: $1 · $2 messages"
+  },
+  "content_source_live": {
+    "message": "live (network/DOM)"
+  },
+  "options_page_title": {
+    "message": "AI Context Monitor"
+  },
+  "options_header_title": {
+    "message": "AI Context Monitor"
+  },
+  "options_stat_site": {
+    "message": "Site:"
+  },
+  "options_stat_model": {
+    "message": "Model:"
+  },
+  "options_stat_tokens": {
+    "message": "Tokens:"
+  },
+  "options_stat_window": {
+    "message": "Model window:"
+  },
+  "options_stat_limit": {
+    "message": "Display threshold:"
+  },
+  "options_stat_account": {
+    "message": "Account limit:"
+  },
+  "options_account_unknown": {
+    "message": "unknown"
+  },
+  "options_stat_fill": {
+    "message": "Usage:"
+  },
+  "options_stat_source": {
+    "message": "Source:"
+  },
+  "options_model_label": {
+    "message": "Model:"
+  },
+  "options_model_auto": {
+    "message": "Auto-detect"
+  },
+  "options_plan_label": {
+    "message": "Gemini plan:"
+  },
+  "options_plan_auto": {
+    "message": "Auto (don't know)"
+  },
+  "options_plan_hint": {
+    "message": "The model window is 1M. The plan sets the account limit; Auto means the limit is unknown."
+  },
+  "options_limit_label": {
+    "message": "Context limit:"
+  },
+  "options_limit_aria": {
+    "message": "Custom token limit"
+  },
+  "options_limit_placeholder": {
+    "message": "Auto"
+  },
+  "options_limit_auto_btn": {
+    "message": "Auto"
+  },
+  "options_limit_hint": {
+    "message": "Threshold as a % of the Auto limit: colors and % are calculated from this threshold. 100% = same as Auto. Empty = Auto"
+  },
+  "options_show_widget": {
+    "message": "Show the indicator on the page"
+  },
+  "options_debug_logs": {
+    "message": "Verbose logs"
+  },
+  "options_autoexport_legend": {
+    "message": "Chat auto-export (all supported platforms)"
+  },
+  "options_autoexport_enable": {
+    "message": "Auto-export at threshold"
+  },
+  "options_autoexport_pct_label": {
+    "message": "Threshold, %:"
+  },
+  "options_autoexport_fmt_aria": {
+    "message": "Auto-export file format"
+  },
+  "options_autoexport_hint": {
+    "message": "Downloads the chat history once when the threshold is reached"
+  },
+  "options_proactive_legend": {
+    "message": "Proactive thresholds"
+  },
+  "options_proactive_badge": {
+    "message": "Badge and threshold notifications"
+  },
+  "options_proactive_notify": {
+    "message": "Chrome notifications"
+  },
+  "options_proactive_levels_label": {
+    "message": "Notification and badge thresholds (1–100, ascending order):"
+  },
+  "options_proactive_low_aria": {
+    "message": "Low threshold percentage"
+  },
+  "options_proactive_medium_aria": {
+    "message": "Medium threshold percentage"
+  },
+  "options_proactive_high_aria": {
+    "message": "High threshold percentage"
+  },
+  "options_proactive_low_title": {
+    "message": "Low threshold — green"
+  },
+  "options_proactive_medium_title": {
+    "message": "Medium threshold — yellow"
+  },
+  "options_proactive_high_title": {
+    "message": "High threshold — red"
+  },
+  "options_proactive_hint": {
+    "message": "Allowed range 1–100. Each threshold fires once per conversation; invalid input falls back to 70/85/95"
+  },
+  "options_advanced_summary": {
+    "message": "Advanced"
+  },
+  "options_ring_zones_hint": {
+    "message": "Ring color on the page follows the same thresholds: green below the low one, amber between low and high, red from the high one. The thresholds also drive notifications and auto-export."
+  },
+  "options_byok_label": {
+    "message": "Gemini API — exact token counting"
+  },
+  "options_byok_key_label": {
+    "message": "Google AI Studio API key"
+  },
+  "options_byok_key_placeholder": {
+    "message": "Enter your Google AI Studio API key"
+  },
+  "options_byok_toggle_title": {
+    "message": "Show/hide the key"
+  },
+  "options_byok_hint": {
+    "message": "The key is kept only until the browser is restarted (chrome.storage.session). Enter it again after a restart."
+  },
+  "options_byok_status_set": {
+    "message": "Key: set"
+  },
+  "options_byok_status_unset": {
+    "message": "Key: not set"
+  },
+  "options_byok_remove": {
+    "message": "Remove key"
+  },
+  "options_exact_count": {
+    "message": "Exact token counting via the Gemini API"
+  },
+  "options_exact_count_nokey": {
+    "message": "API key not found. Re-enter the key to enable exact token counting"
+  },
+  "options_export_legend": {
+    "message": "Export history"
+  },
+  "options_export_md": {
+    "message": "Save .md"
+  },
+  "options_export_json": {
+    "message": "Save .json"
+  },
+  "options_export_pdf": {
+    "message": "Save .pdf"
+  },
+  "options_export_txt": {
+    "message": "Save .txt (reference)"
+  },
+  "options_export_md_aria": {
+    "message": "MD — save history as Markdown"
+  },
+  "options_export_json_aria": {
+    "message": "JSON — save history as JSON"
+  },
+  "options_export_pdf_aria": {
+    "message": "PDF — save history as PDF"
+  },
+  "options_export_txt_aria": {
+    "message": "TXT — save history as TXT (reference)"
+  },
+  "options_export_diag": {
+    "message": "Export diagnostics"
+  },
+  "options_export_hidden_label": {
+    "message": "Include reasoning and injections of neighboring extensions (DeepSeek++, Better DeepSeek) in exports"
+  },
+  "options_export_hidden_title": {
+    "message": "Reasoning auto-included when present in source; toggle forces exclude"
+  },
+  "options_export_hidden_hint": {
+    "message": "Off: only questions and answers go into the file, without reasoning or injections of neighboring extensions (DeepSeek++, Better DeepSeek). On: reasoning and injections go into the export."
+  },
+  "options_live_tail_label": {
+    "message": "Restore the last answer after reload (Qwen)"
+  },
+  "options_live_tail_title": {
+    "message": "Local journal of the last Qwen live answer; enabled by default"
+  },
+  "options_live_tail_hint": {
+    "message": "Stores only the last completed Qwen answer in chrome.storage.local (24 h TTL, up to 256 KB, no URLs or attachments). Off — the journal is neither written nor read, and saved records are removed."
+  },
+  "options_archive_legend": {
+    "message": "Archives (first history tier)"
+  },
+  "options_archive_import": {
+    "message": "Import"
+  },
+  "options_archive_refresh": {
+    "message": "Refresh list"
+  },
+  "options_archive_file_aria": {
+    "message": "Choose archive files"
+  },
+  "options_archive_hint": {
+    "message": "Local exports: Gemini Takeout (MyActivity.json), ChatGPT conversations.json, Claude conversations.json, Perplexity threads. Files are parsed in the browser (FileReader) and are never sent anywhere. The archive is the first tier: it defines the authoritative history floor and provides terminal archive-complete completeness."
+  },
+  "options_no_data": {
+    "message": "No data"
+  },
+  "options_no_active_tab": {
+    "message": "No active tab"
+  },
+  "options_open_supported_site": {
+    "message": "Open a supported site"
+  },
+  "options_context_not_quota": {
+    "message": "Model context limit. Perplexity search quota is not context usage."
+  },
+  "options_context_saturated": {
+    "message": "The platform reports the context is full. Start a new chat."
+  },
+  "options_reload_page": {
+    "message": "Reload the page"
+  },
+  "options_data_from": {
+    "message": " · data from $1"
+  },
+  "options_ready_to_export": {
+    "message": "Ready to export · data from $1"
+  },
+  "options_stale_site_fallback": {
+    "message": "the site"
+  },
+  "options_stale_warning": {
+    "message": "The integration with $1 may be outdated: the site is not returning conversation data. Check for an extension update."
+  },
+  "options_archive_empty": {
+    "message": "No archives imported."
+  },
+  "options_archive_fallback": {
+    "message": "archive"
+  },
+  "options_archive_delete": {
+    "message": "Delete"
+  },
+  "options_archive_deleted": {
+    "message": "archive $1 deleted"
+  },
+  "options_archive_delete_error": {
+    "message": "failed to delete the archive: $1"
+  },
+  "options_archive_reading": {
+    "message": "reading files…"
+  },
+  "options_archive_nothing": {
+    "message": "nothing imported · $1"
+  },
+  "options_archive_done": {
+    "message": "done · $1"
+  },
+  "options_archive_set_error": {
+    "message": "storage write error: $1"
+  },
+  "options_archive_report_files": {
+    "message": "files: $1"
+  },
+  "options_archive_report_conversations": {
+    "message": "conversations: $1"
+  },
+  "options_archive_report_imported": {
+    "message": "imported: $1"
+  },
+  "options_archive_report_kb": {
+    "message": "≈$1 KB"
+  },
+  "options_archive_report_skipped": {
+    "message": "skipped: $1"
+  },
+  "options_archive_report_errors": {
+    "message": "errors: $1"
+  },
+  "options_archive_module_missing": {
+    "message": "import module not loaded (utils/archive-import.js)"
+  },
+  "options_archive_no_files": {
+    "message": "no files selected"
+  },
+  "options_archive_file_too_large": {
+    "message": "file is too large (over $1 MB) — read cancelled"
+  },
+  "options_footer_privacy": {
+    "message": "Privacy Policy"
+  },
+  "options_footer_help": {
+    "message": "Help"
+  },
+  "options_source_cache": {
+    "message": "cache (previous chat)"
+  },
+  "export_md_title": {
+    "message": "# AI Context Monitor — history export"
+  },
+  "export_md_platform": {
+    "message": "Platform: $1"
+  },
+  "export_md_model": {
+    "message": "Model: $1"
+  },
+  "export_md_date": {
+    "message": "Export date: $1"
+  },
+  "export_md_tokens": {
+    "message": "Tokens: $1 / $2 ($3%)"
+  },
+  "export_md_role_user": {
+    "message": "## User"
+  },
+  "export_md_role_assistant": {
+    "message": "## Assistant"
+  },
+  "print_page_title": {
+    "message": "AI Context Monitor — printable form"
+  },
+  "print_banner": {
+    "message": "The form is ready — the print dialog will open automatically."
+  },
+  "print_empty_state": {
+    "message": "No history was found for this tab. Open a chat on a supported platform and try again."
+  },
+  "print_doc_title": {
+    "message": "AI Context Monitor — conversation history"
+  },
+  "print_meta_platform": {
+    "message": "Platform:"
+  },
+  "print_meta_model": {
+    "message": "Model:"
+  },
+  "print_meta_date": {
+    "message": "Date:"
+  },
+  "print_meta_tokens": {
+    "message": "Tokens:"
+  },
+  "print_empty_body": {
+    "message": "The history is empty: no messages for this tab are stored."
+  },
+  "print_role_user": {
+    "message": "User"
+  },
+  "print_role_assistant": {
+    "message": "Assistant"
+  },
+  "privacy_page_title": {
+    "message": "Privacy Policy — AI Context Monitor"
+  },
+  "privacy_h1": {
+    "message": "Privacy Policy — AI Context Monitor"
+  },
+  "privacy_meta_last": {
+    "message": "Last revised:"
+  },
+  "privacy_meta_current": {
+    "message": "2026-10-29 (rev. 6)"
+  },
+  "privacy_meta_previous": {
+    "message": "; previous revision — 2026-09-13 (rev. 5)"
+  },
+  "privacy_meta_prev3": {
+    "message": "; earlier — 2026-09-13 (rev. 4); before that — 2026-09-12 (rev. 3)"
+  },
+  "privacy_toc_title": {
+    "message": "Contents"
+  },
+  "privacy_toc_summary": {
+    "message": "Summary"
+  },
+  "privacy_toc_data": {
+    "message": "What data is processed"
+  },
+  "privacy_toc_no_collect": {
+    "message": "What is NOT collected"
+  },
+  "privacy_toc_storage": {
+    "message": "Data storage"
+  },
+  "privacy_toc_external": {
+    "message": "External requests"
+  },
+  "privacy_toc_permissions": {
+    "message": "Extension permissions"
+  },
+  "privacy_toc_children": {
+    "message": "Children"
+  },
+  "privacy_toc_changes": {
+    "message": "Policy changes"
+  },
+  "privacy_toc_contacts": {
+    "message": "Contacts"
+  },
+  "privacy_h_summary": {
+    "message": "1. Summary"
+  },
+  "privacy_s1_p1": {
+    "message": "AI Context Monitor is a browser extension that shows in real time how full the context window of AI models is (ChatGPT, Gemini, DeepSeek, Claude, Perplexity, Google Search AI)."
+  },
+  "privacy_s1_p2_a": {
+    "message": "The extension processes data"
+  },
+  "privacy_s1_p2_strong": {
+    "message": "locally only"
+  },
+  "privacy_s1_p2_b": {
+    "message": ", on the user's device. The extension has no servers of its own: nothing is sent to the developer, shared with third parties, or used for analytics. All computations — token counting, history, export — run in the browser. Only one thing leaves the device: settings in chrome.storage.sync, synced by the browser itself (Firefox Sync or Chrome Sync) across the user's own devices, and only if sync is enabled in the browser account."
+  },
+  "privacy_h_data": {
+    "message": "2. What data is processed"
+  },
+  "privacy_s2_intro": {
+    "message": "The extension works only with the data required for its features:"
+  },
+  "privacy_s2_li1_strong": {
+    "message": "AI model conversation texts"
+  },
+  "privacy_s2_li1_mid": {
+    "message": "(ChatGPT, Gemini, DeepSeek, Claude, Perplexity, Google Search AI) — stored in"
+  },
+  "privacy_s2_li1_tail": {
+    "message": "and used for chat history, the context counter, and auto-export."
+  },
+  "privacy_s2_li2_strong": {
+    "message": "Chat metadata"
+  },
+  "privacy_s2_li2_mid": {
+    "message": "(identifiers, timestamps, model names) — in the same place, in"
+  },
+  "privacy_s2_li3_strong": {
+    "message": "Extension settings"
+  },
+  "privacy_s2_li3_mid": {
+    "message": "(notification thresholds, export formats, context limits) —"
+  },
+  "privacy_s2_li4_strong": {
+    "message": "Google AI Studio BYOK key"
+  },
+  "privacy_s2_li4_a": {
+    "message": "(optional; Chrome and Edge builds only — the Firefox build has no BYOK and never calls the Google API) — entered by the user when exact token counting is needed. The key is kept only in the browser session memory"
+  },
+  "privacy_s2_li4_b": {
+    "message": ", key"
+  },
+  "privacy_s2_li4_c": {
+    "message": ") and is never written to disk: after a browser restart the key must be entered again. It is used ONLY for requests to"
+  },
+  "privacy_s2_li4_d": {
+    "message": "at the user's initiative; it appears in logs only as"
+  },
+  "privacy_s2_li4_e": {
+    "message": ". The key is removed by clearing the key field or with the «Remove key» button on the settings page. Before revision 3 the key was stored in"
+  },
+  "privacy_s2_li4_f": {
+    "message": "under the key"
+  },
+  "privacy_s2_li4_g": {
+    "message": "in plain text; after the update such a value is automatically moved to session memory and deleted from disk."
+  },
+  "privacy_s2_li5_strong": {
+    "message": "Imported archives"
+  },
+  "privacy_s2_li5_a": {
+    "message": "(Gemini Takeout JSON, ChatGPT / Perplexity / Claude exports) — stored in"
+  },
+  "privacy_s2_li5_b": {
+    "message": "linked to a specific"
+  },
+  "privacy_s2_li5_c": {
+    "message": "; every imported conversation can be deleted with the «Delete» button in the archive list on the settings page."
+  },
+  "privacy_h_no_collect": {
+    "message": "3. What is NOT collected"
+  },
+  "privacy_s3_li1": {
+    "message": "No telemetry, analytics or crash reports."
+  },
+  "privacy_s3_li2": {
+    "message": "No reading of user cookies: cookies that already exist on AI service sites are used only by those sites themselves."
+  },
+  "privacy_s3_li3": {
+    "message": "No requests to developer servers — the extension has no such servers."
+  },
+  "privacy_s3_li4": {
+    "message": "No sharing of data with third parties."
+  },
+  "privacy_h_storage": {
+    "message": "4. Data storage"
+  },
+  "privacy_s4_li1": {
+    "message": "Chat history and imported archives are stored only on the user's device. Settings (selected model, limits, widget, safe percentage) are additionally kept in chrome.storage.sync and synced by the browser itself (Firefox Sync or Chrome Sync) across the user's own devices — the developer takes no part in that sync."
+  },
+  "privacy_s4_li2": {
+    "message": "Limits and auto-cleanup: history stores at most 50 conversations; entries older than 30 days are deleted automatically. When importing archives — at most 20 files with a total size of up to 8 MB and up to 5000 messages per chat."
+  },
+  "privacy_s4_li3_a": {
+    "message": "Deleting an archive: every imported conversation in the archive list on the settings page has a"
+  },
+  "privacy_s4_li3_quote": {
+    "message": "«Delete» button"
+  },
+  "privacy_s4_li3_b": {
+    "message": "— it deletes both the archive data and the history source record."
+  },
+  "privacy_s4_li4_a": {
+    "message": "Deleting the BYOK key: clear the key field or click the"
+  },
+  "privacy_s4_li4_quote": {
+    "message": "«Remove key» button"
+  },
+  "privacy_s4_li4_b": {
+    "message": "on the settings page — the key disappears from session memory"
+  },
+  "privacy_s4_li4_c": {
+    "message": "); it is never written to disk."
+  },
+  "privacy_s4_li5_a": {
+    "message": "Deleting all data completely: removing the extension itself — the browser (Chrome, Edge or Firefox) clears the"
+  },
+  "privacy_s4_li5_b": {
+    "message": "extension storage. In Firefox, settings picked up by Firefox Sync may remain in the Mozilla account: remove them in the browser's sync settings. Site data can additionally be cleared with the browser's own tools."
+  },
+  "privacy_h_external": {
+    "message": "5. External requests"
+  },
+  "privacy_s5_intro": {
+    "message": "Outbound requests come in two kinds: Google API calls at the user's initiative (Chrome and Edge only) and repeat requests to the same AI service sites where a chat is open — they are needed to read further history and attachments:"
+  },
+  "privacy_s5_li1": {
+    "message": "— Chrome and Edge builds only, if the user has enabled a BYOK key and requested exact token counting; in the Firefox build the host is removed from the manifest and the handler is disabled, so counting always uses the local heuristic."
+  },
+  "privacy_s5_li2": {
+    "message": "AI service sites (the 6 services from the permissions) — the extension reads the open pages and intercepts their network traffic locally to show the context counter. For history, pagination and attachments it re-requests the same sites as the user, with the same cookies and the same endpoints as ordinary chat use: chat.deepseek.com, claude.ai, www.google.com, and DeepSeek attachment bodies from files.deepseeksvc.com. Those requests carry nothing beyond what the site already receives from the user and go to no other hosts."
+  },
+  "privacy_h_permissions": {
+    "message": "6. Extension permissions"
+  },
+  "privacy_s6_li1": {
+    "message": "— storing settings and history."
+  },
+  "privacy_s6_li2": {
+    "message": "— optional proactive notifications when approaching the context limit."
+  },
+  "privacy_s6_li3": {
+    "message": "— registering MAIN-world interceptors on AI sites."
+  },
+  "privacy_s6_li4": {
+    "message": "9 host_permissions — the AI sites for which the counter works: chatgpt.com, gemini.google.com, chat.deepseek.com, aistudio.google.com, www.google.com/search*, claude.ai, perplexity.ai, www.perplexity.ai, generativelanguage.googleapis.com."
+  },
+  "privacy_h_children": {
+    "message": "7. Children"
+  },
+  "privacy_s7_p": {
+    "message": "The extension is not intended for children under 13 (per COPPA). Children's data is not knowingly collected or processed."
+  },
+  "privacy_h_changes": {
+    "message": "8. Policy changes"
+  },
+  "privacy_s8_p": {
+    "message": "The page is updated together with extension releases. The last revision date is shown at the beginning of the document, and the document version at the bottom of the page."
+  },
+  "privacy_h_contacts": {
+    "message": "9. Contacts"
+  },
+  "privacy_s9_p": {
+    "message": "For data processing questions:"
+  },
+  "privacy_h_revisions": {
+    "message": "Revision history"
+  },
+  "privacy_rev_th_rev": {
+    "message": "Revision"
+  },
+  "privacy_rev_th_date": {
+    "message": "Date"
+  },
+  "privacy_rev_th_changes": {
+    "message": "What changed"
+  },
+  "privacy_rev1_note": {
+    "message": "First public revision of the policy."
+  },
+  "privacy_rev2_note": {
+    "message": "The text was aligned with the actual settings page UI."
+  },
+  "privacy_rev3_a": {
+    "message": "The Google AI Studio BYOK key was moved to browser session memory only"
+  },
+  "privacy_rev3_b": {
+    "message": "): the key is no longer written to disk, and the previous value from"
+  },
+  "privacy_rev3_c": {
+    "message": "is moved to session memory and deleted."
+  },
+  "privacy_rev4_note": {
+    "message": "English localization of the page added."
+  },
+  "privacy_rev5_note": {
+    "message": "The policy text is unchanged: the revision number is aligned with release 1.19.0."
+  },
+  "privacy_rev6_note": {
+    "message": "Sections 2, 4 and 5 clarified: repeat requests to AI service sites and DeepSeek attachments; no BYOK in the Firefox build; data deletion and Firefox Sync; current support contact."
+  },
+  "privacy_footer_ver": {
+    "message": "Version 1.2 of 2026-10-29"
+  },
+  "docs_page_title": {
+    "message": "AI Context Monitor — AI context window monitoring"
+  },
+  "docs_h1": {
+    "message": "AI Context Monitor"
+  },
+  "docs_subtitle": {
+    "message": "Browser extension for monitoring how full the context window of AI models is"
+  },
+  "docs_btn_download": {
+    "message": "Download the extension (ZIP)"
+  },
+  "docs_btn_github": {
+    "message": "Project on GitHub"
+  },
+  "docs_btn_firefox": {
+    "message": "Install for Firefox"
+  },
+  "docs_section_how": {
+    "message": "How it works"
+  },
+  "docs_feature_indicator_title": {
+    "message": "Indicator in the corner of the screen"
+  },
+  "docs_feature_indicator_text": {
+    "message": "Shows in real time what percentage of the context window limit is used."
+  },
+  "docs_feature_history_title": {
+    "message": "Automatic history collection"
+  },
+  "docs_feature_history_text": {
+    "message": "The conversation history is pulled automatically from the network, without scrolling the chat."
+  },
+  "docs_feature_realtime_title": {
+    "message": "Real-time updates"
+  },
+  "docs_feature_realtime_text": {
+    "message": "The percentage and the indicator color update with every new message in the conversation."
+  },
+  "docs_feature_model_title": {
+    "message": "Automatic model detection"
+  },
+  "docs_feature_model_text": {
+    "message": "The model is detected automatically from the site data — no manual setup required."
+  },
+  "docs_section_install": {
+    "message": "Installation"
+  },
+  "docs_install_step1": {
+    "message": "Download and unpack the extension archive into any folder on your computer."
+  },
+  "docs_install_step2_prefix": {
+    "message": "Open"
+  },
+  "docs_install_step2_suffix": {
+    "message": "in the browser address bar."
+  },
+  "docs_install_step3_prefix": {
+    "message": "Enable"
+  },
+  "docs_install_step3_strong": {
+    "message": "«Developer mode»"
+  },
+  "docs_install_step3_suffix": {
+    "message": "(the toggle in the top-right corner)."
+  },
+  "docs_install_step4_prefix": {
+    "message": "Click"
+  },
+  "docs_install_step4_strong": {
+    "message": "«Load unpacked»"
+  },
+  "docs_install_step5": {
+    "message": "Select the unpacked extension folder and confirm."
+  },
+  "docs_install_note_edge_prefix": {
+    "message": "For Microsoft Edge the steps are the same, except you open"
+  },
+  "docs_install_note_update_prefix": {
+    "message": ". To update: download a new ZIP from the"
+  },
+  "docs_install_note_releases": {
+    "message": "releases page"
+  },
+  "docs_install_note_update_suffix": {
+    "message": "and repeat steps 2–5, or click \"Update\" on the extension tile."
+  },
+  "docs_section_screenshots": {
+    "message": "Screenshots"
+  },
+  "docs_caption_google_search": {
+    "message": "Google AI Search: green zone and the extension window"
+  },
+  "docs_caption_chatgpt": {
+    "message": "ChatGPT: red zone (over 80%)"
+  },
+  "docs_caption_gemini": {
+    "message": "Gemini: yellow zone (over 50%)"
+  },
+  "docs_caption_claude": {
+    "message": "Claude: the history loads as soon as the chat opens, the model is detected from the network (Sonnet / Opus / Haiku, 200,000-token window)"
+  },
+  "docs_caption_perplexity": {
+    "message": "Perplexity: thread history and response stream interception, support for Sonar / Sonar Pro and third-party models"
+  },
+  "docs_footer_version_label": {
+    "message": "Version"
+  },
+  "docs_footer_license": {
+    "message": "MIT License"
+  },
+  "docs_footer_privacy_note": {
+    "message": "The extension does not collect or transmit your personal data"
+  },
+  "docs_alt_google_search": {
+    "message": "Google AI Search — green zone and the extension window"
+  },
+  "docs_alt_chatgpt": {
+    "message": "ChatGPT — red zone"
+  },
+  "docs_alt_gemini": {
+    "message": "Gemini — yellow zone"
+  },
+  "docs_alt_claude": {
+    "message": "Claude — context indicator"
+  },
+  "docs_alt_perplexity": {
+    "message": "Perplexity — context indicator"
+  },
+  "bg_notification_message": {
+    "message": "Context fill $pct$% — threshold $threshold$% reached",
+    "placeholders": {
+      "pct": { "content": "$1" },
+      "threshold": { "content": "$2" }
+    }
+  },
+  "bg_notification_button_open_chat": {
+    "message": "Open chat"
+  },
+  "options_info_separator": {
+    "message": "\u00a0\u2014\u00a0"
+  }
+}

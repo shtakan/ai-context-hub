@@ -1,0 +1,18 @@
+{
+  "platform": "deepseek",
+  "scripts": [
+    "utils/debug.js",
+    "core/pdf-bytes.js",
+    "core/deepseek/deepseek-diag.js",
+    "core/deepseek/deepseek-netsync.js",
+    "core/deepseek/deepseek-refetch.js",
+    "core/deepseek/deepseek-parse.js",
+    "core/deepseek/deepseek-conv.js",
+    "core/deepseek/deepseek-emit.js",
+    "core/deepseek/deepseek-net.js",
+    "core/deepseek/deepseek-ingest.js",
+    "core/deepseek/deepseek-files.js",
+    "core/deepseek/deepseek-sse.js",
+    "core/deepseek/deepseek-intercept.js"
+  ]
+}
