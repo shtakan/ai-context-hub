@@ -1,17 +1,20 @@
 # AI Context Hub — spike
 
-One Tauri window with persistent child webviews for **ChatGPT and DeepSeek**,
-plus a shared context badge. This is a prototype, not a release candidate.
+One Tauri window with persistent child webviews for **ChatGPT, Claude, Gemini
+and DeepSeek**, plus a shared context badge. This is a prototype, not a release
+candidate.
 
-![Hub spike on the DeepSeek login page](docs/spike-deepseek.png)
+![Hub spike with four tabs and the shared badge](docs/spike-deepseek.png)
 
 ## What works
 
 - One base Tauri window, a local top-bar webview and one content webview per
   site.
+- Content webviews are created lazily on the first tab switch. Startup opens
+  only the active site, which keeps idle memory much lower.
 - Switching tabs shows/hides child webviews instead of navigating, so the SPA
   state and the login flow survive.
-- The top bar lists ChatGPT and DeepSeek, shows the active tab, the last context
+- The top bar lists all four sites, shows the active tab, the last context
   percentage and a reload button.
 - The badge is read from each page by the Rust shell every ~0.8 s. It works for
   inactive tabs too, because their webviews stay alive.
@@ -32,7 +35,8 @@ plus a shared context badge. This is a prototype, not a release candidate.
   a new tokenizer.
 - No updater, no code signing, no MSI, no capability hardening. Remote pages get
   no Tauri IPC capability.
-- Only two sites in this iteration. Claude and Gemini are next.
+- All four sites are wired, but Claude and Gemini still need a manual login
+  check; the current run only reached their verification/login screens.
 - No tests yet; this is a UI/architecture spike.
 
 ## Run
@@ -49,7 +53,7 @@ Use a disposable WebView2 profile for experiments:
 
 ```powershell
 $env:AI_CM_HUB_PROFILE_DIR='C:\Temp\ai-context-hub-test'
-$env:AI_CM_HUB_ACTIVE='deepseek'   # optional: chatgpt (default) or deepseek
+$env:AI_CM_HUB_ACTIVE='deepseek'   # chatgpt (default), claude, gemini or deepseek
 npm run tauri:dev
 ```
 
@@ -77,6 +81,8 @@ npm run tauri:build
 Tauri window "hub"
   ├─ webview "hubbar"      local ui/index.html — tabs, badge, reload
   └─ webview "site-chatgpt"  https://chatgpt.com/
+     webview "site-claude"   https://claude.ai/
+     webview "site-gemini"   https://gemini.google.com/
      webview "site-deepseek" https://chat.deepseek.com/
           └─ initialization_script: pake-bundle.hub.js
                ├─ polyfill.js              chrome.* shim for the desktop bundle
@@ -90,8 +96,9 @@ Tauri window "hub"
 - `src-tauri/src/lib.rs` creates the base window with
   `tauri::WindowBuilder`, then adds the top bar and content webviews with
   `window.add_child(...)`. This API requires the Tauri `unstable` feature.
-- Switching tabs calls the `hub_switch` command. It hides every other content
-  webview, shows the requested one and gives it focus.
+- Switching tabs calls the `hub_switch` command. If the site webview does not
+  exist yet, it creates it with `window.add_child`; then it hides every other
+  content webview, shows the requested one and gives it focus.
 - The Rust shell polls each content webview with `eval_with_callback` and reads
   `#ai-context-widget .ai-widget-text`. The local top bar listens for the
   `hub-state` event and renders the result.
@@ -109,19 +116,26 @@ Tauri window "hub"
   change in future Tauri releases.
 - The extension bundle is copied from `ai-desktop-app/ai-context-monitor`; it
   must be refreshed after extension releases.
-- Only ChatGPT and DeepSeek are wired. Claude and Gemini need their own site
-  definitions and a login check inside child webviews.
-- Memory is significant: three webviews (hub bar + ChatGPT + a local test page)
-  used about **551 MB** of WebView2 working set at 100% scale. Four real AI
-  sites will be heavier; measure before calling this a product.
+- Claude showed a **Cloudflare CAPTCHA** in a fresh WebView2 profile. It must be
+  solved manually; it may recur. Claude is wired, but not verified past that
+  challenge.
+- Gemini redirects to a normal Google sign-in / 2-step verification flow.
+  Complete it manually in a disposable profile; don't share a profile with a
+  personal browser session.
+- Memory is significant. With a local test page: lazy startup (bar + one
+  content webview) used about **353 MB** of WebView2 working set; after opening
+  all four tabs (five webviews) it grew to about **574 MB**. Real AI sites are
+  much heavier: before lazy creation, four real sites used about **1.33 GB**.
+  Measure again with a signed-in profile before calling this a product.
 - The DeepSeek login page shows an “unusual environment” warning inside
   WebView2. It can be dismissed and the password form works, but this may change.
 
 ## Next steps
 
-1. Verify login and a real chat with the extension widget on ChatGPT +
-   DeepSeek (the current run checked the login pages and SPA state, not a
-   signed-in conversation).
-2. Add Claude and Gemini to `SITES` and the top bar.
+1. Verify manual login and a real chat with the extension widget on all four
+   sites. Claude's Cloudflare challenge and Gemini's Google 2FA are the two
+   likely blockers.
+2. Measure memory with four real signed-in sites; if it is still too heavy,
+   consider closing inactive webviews or a smaller per-site profile strategy.
 3. Add a per-site health check and a "refresh extension bundle" script.
 4. Add a unified "all chats" view only after the tab spike is validated.

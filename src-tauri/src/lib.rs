@@ -58,6 +58,18 @@ const SITES: &[SiteDef] = &[
         webview: "site-chatgpt",
     },
     SiteDef {
+        id: "claude",
+        label: "Claude",
+        url: "https://claude.ai/",
+        webview: "site-claude",
+    },
+    SiteDef {
+        id: "gemini",
+        label: "Gemini",
+        url: "https://gemini.google.com/",
+        webview: "site-gemini",
+    },
+    SiteDef {
         id: "deepseek",
         label: "DeepSeek",
         url: "https://chat.deepseek.com/",
@@ -76,7 +88,11 @@ struct HubInner {
     sites: HashMap<&'static str, SiteState>,
 }
 
-struct HubState(Mutex<HubInner>);
+struct HubState {
+    inner: Mutex<HubInner>,
+    /// Serializes on-demand webview creation.
+    creation: Mutex<()>,
+}
 
 impl HubState {
     fn new() -> Self {
@@ -90,7 +106,10 @@ impl HubState {
             .iter()
             .map(|site| (site.id, SiteState::default()))
             .collect();
-        Self(Mutex::new(HubInner { active, sites }))
+        Self {
+            inner: Mutex::new(HubInner { active, sites }),
+            creation: Mutex::new(()),
+        }
     }
 }
 
@@ -115,7 +134,7 @@ fn site_by_id(id: &str) -> Option<&'static SiteDef> {
 
 fn hub_view(app: &AppHandle) -> HubView {
     let state = app.state::<HubState>();
-    let inner = state.0.lock().expect("hub state poisoned");
+    let inner = state.inner.lock().expect("hub state poisoned");
     HubView {
         active: inner.active,
         sites: SITES
@@ -190,7 +209,7 @@ fn layout_webviews(window: &Window) {
 fn set_loaded(app: &AppHandle, site_id: &'static str, loaded: bool) {
     let changed = {
         let state = app.state::<HubState>();
-        let mut inner = state.0.lock().expect("hub state poisoned");
+        let mut inner = state.inner.lock().expect("hub state poisoned");
         match inner.sites.get_mut(site_id) {
             Some(site) if site.loaded != loaded => {
                 site.loaded = loaded;
@@ -207,7 +226,7 @@ fn set_loaded(app: &AppHandle, site_id: &'static str, loaded: bool) {
 fn update_pct(app: &AppHandle, site_id: &'static str, pct: String) {
     let changed = {
         let state = app.state::<HubState>();
-        let mut inner = state.0.lock().expect("hub state poisoned");
+        let mut inner = state.inner.lock().expect("hub state poisoned");
         match inner.sites.get_mut(site_id) {
             Some(site) if site.pct != pct => {
                 site.pct = pct;
@@ -287,8 +306,47 @@ fn open_popup(
     }
 }
 
+fn add_site_webview(
+    app: &AppHandle,
+    window: &Window,
+    site: &'static SiteDef,
+) -> tauri::Result<tauri::Webview<tauri::Wry>> {
+    let profile = profile_dir(app)?;
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let physical = window.inner_size()?;
+    let logical = physical.to_logical::<f64>(scale);
+    let width = logical.width.max(1.0);
+    let height = logical.height.max(1.0);
+    let bar_height = BAR_HEIGHT.min(height);
+    let app_for_popup = app.clone();
+    let app_for_load = app.clone();
+    let site_id = site.id;
+    let url: Url = site_url(site).parse().expect("site URL must parse");
+    eprintln!("[hub] create webview {}", site.webview);
+
+    let builder = WebviewBuilder::new(site.webview, WebviewUrl::External(url))
+        .data_directory(profile)
+        .user_agent(USER_AGENT)
+        .additional_browser_args(PAKE_BROWSER_ARGS)
+        .initialization_script(HUB_BUNDLE)
+        .focused(false)
+        .on_navigation(nav_allowed)
+        .on_new_window(move |url, features| open_popup(&app_for_popup, url, features))
+        .on_page_load(move |_webview, payload| match payload.event() {
+            PageLoadEvent::Started => set_loaded(&app_for_load, site_id, false),
+            PageLoadEvent::Finished => set_loaded(&app_for_load, site_id, true),
+        });
+
+    window.add_child(
+        builder,
+        LogicalPosition::new(0.0, bar_height),
+        LogicalSize::new(width, (height - bar_height).max(1.0)),
+    )
+}
+
 fn create_main_window(app: &AppHandle) -> tauri::Result<Window> {
     let profile = profile_dir(app)?;
+    eprintln!("[hub] profile={}", profile.display());
     let window = WindowBuilder::new(app, WINDOW_LABEL)
         .title(APP_NAME)
         .inner_size(1280.0, 860.0)
@@ -305,7 +363,6 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<Window> {
     let width = logical.width.max(1.0);
     let height = logical.height.max(1.0);
     let bar_height = BAR_HEIGHT.min(height);
-    let content_size = LogicalSize::new(width, (height - bar_height).max(1.0));
 
     let bar = WebviewBuilder::new(BAR_LABEL, WebviewUrl::App("index.html".into()))
         .data_directory(profile.clone())
@@ -318,35 +375,10 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<Window> {
         LogicalSize::new(width, bar_height),
     )?;
 
-    let active = app.state::<HubState>().0.lock().unwrap().active;
-    if let Some(def) = site_by_id(active) {
-        let _ = window.set_title(&format!("{APP_NAME} — {}", def.label));
-    }
-
-    for site in SITES {
-        let app_for_popup = app.clone();
-        let app_for_load = app.clone();
-        let site_id = site.id;
-        let url: Url = site_url(site).parse().expect("site URL must parse");
-        let builder = WebviewBuilder::new(site.webview, WebviewUrl::External(url))
-            .data_directory(profile.clone())
-            .user_agent(USER_AGENT)
-            .additional_browser_args(PAKE_BROWSER_ARGS)
-            .initialization_script(HUB_BUNDLE)
-            .focused(false)
-            .on_navigation(nav_allowed)
-            .on_new_window(move |url, features| open_popup(&app_for_popup, url, features))
-            .on_page_load(move |_webview, payload| match payload.event() {
-                PageLoadEvent::Started => set_loaded(&app_for_load, site_id, false),
-                PageLoadEvent::Finished => set_loaded(&app_for_load, site_id, true),
-            });
-
-        let webview =
-            window.add_child(builder, LogicalPosition::new(0.0, bar_height), content_size)?;
-        if site.id != active {
-            let _ = webview.hide();
-        }
-    }
+    let active = app.state::<HubState>().inner.lock().unwrap().active;
+    let active_site = site_by_id(active).unwrap_or(&SITES[0]);
+    let _ = window.set_title(&format!("{APP_NAME} — {}", active_site.label));
+    add_site_webview(app, &window, active_site)?;
 
     let window_for_events = window.clone();
     window.on_window_event(move |event| match event {
@@ -357,9 +389,7 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<Window> {
         _ => {}
     });
 
-    let active_webview = site_by_id(active)
-        .map(|site| site.webview)
-        .unwrap_or(SITES[0].webview);
+    let active_webview = active_site.webview;
     let window_for_show = window.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(700));
@@ -384,10 +414,24 @@ async fn hub_switch(app: AppHandle, site: String) -> Result<(), String> {
         return Err(format!("unknown site: {site}"));
     };
 
+    if app.get_webview(def.webview).is_none() {
+        let state = app.state::<HubState>();
+        let _creation = state
+            .creation
+            .lock()
+            .map_err(|_| "hub creation lock poisoned".to_string())?;
+        if app.get_webview(def.webview).is_none() {
+            let window = app
+                .get_window(WINDOW_LABEL)
+                .ok_or_else(|| "missing hub window".to_string())?;
+            add_site_webview(&app, &window, def).map_err(|error| error.to_string())?;
+        }
+    }
+
     {
         let state = app.state::<HubState>();
         let mut inner = state
-            .0
+            .inner
             .lock()
             .map_err(|_| "hub state poisoned".to_string())?;
         inner.active = def.id;
@@ -418,7 +462,7 @@ async fn hub_reload(app: AppHandle) -> Result<(), String> {
     let active = {
         let state = app.state::<HubState>();
         let inner = state
-            .0
+            .inner
             .lock()
             .map_err(|_| "hub state poisoned".to_string())?;
         inner.active
