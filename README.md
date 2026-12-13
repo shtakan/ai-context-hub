@@ -1,33 +1,35 @@
 # AI Context Hub — spike
 
-One Tauri window with tabs for **ChatGPT, Claude, Gemini and DeepSeek**, plus a
-shared context badge. This is a prototype, not a release candidate.
+One Tauri window with persistent child webviews for **ChatGPT and DeepSeek**,
+plus a shared context badge. This is a prototype, not a release candidate.
 
 ![Hub spike on the DeepSeek login page](docs/spike-deepseek.png)
 
 ## What works
 
-- A single WebView2 window opens ChatGPT.
-- A hub bar is injected on all four sites: tabs, active site, last-known
-  context percentage and a collapse button.
-- Verified on ChatGPT, Claude and DeepSeek; Gemini shows the bar after
-  accepting the full-screen cookie dialog.
-- Clicking a tab navigates the same webview to the site home URL. The WebView2
-  profile keeps cookies and logins.
-- The extension bundle is injected into every page; platform interceptors are
-  host-guarded. ChatGPT uses the DOM adapter in `content.js`.
-- The badge reads the extension's existing `#ai-context-widget` value and keeps
-  the last known value per site in `window.name`, which survives same-window
-  navigation.
+- One base Tauri window, a local top-bar webview and one content webview per
+  site.
+- Switching tabs shows/hides child webviews instead of navigating, so the SPA
+  state and the login flow survive.
+- The top bar lists ChatGPT and DeepSeek, shows the active tab, the last context
+  percentage and a reload button.
+- The badge is read from each page by the Rust shell every ~0.8 s. It works for
+  inactive tabs too, because their webviews stay alive.
+- The extension bundle is injected into every content webview; platform
+  interceptors are host-guarded. ChatGPT uses the DOM adapter in `content.js`.
 - Sign-in popups open in normal Tauri windows (no hub injection).
+- All webviews share one WebView2 profile directory, so cookies and logins are
+  shared.
 
 ## What it is not
 
-- Not a real multi-tab browser: switching tabs reloads the page and loses the
-  current SPA state.
-- The shared badge shows the last seen value, not live background updates from
-  inactive tabs.
-- No updater, no code signing, no MSI, no capability hardening.
+- Not a real multi-tab browser yet: no drag-reorder, no tab close, no session
+  restore, no per-tab mute.
+- The shared badge is an estimate from the existing extension widget; it is not
+  a new tokenizer.
+- No updater, no code signing, no MSI, no capability hardening. Remote pages get
+  no Tauri IPC capability.
+- Only two sites in this iteration. Claude and Gemini are next.
 - No tests yet; this is a UI/architecture spike.
 
 ## Run
@@ -40,12 +42,25 @@ npm run build:bundle
 npm run tauri:dev
 ```
 
-For quick navigation checks, set `AI_CM_HUB_HOME` before launch:
+Use a disposable WebView2 profile for experiments:
 
 ```powershell
-$env:AI_CM_HUB_HOME='https://gemini.google.com/'
+$env:AI_CM_HUB_PROFILE_DIR='C:\Temp\ai-context-hub-test'
+$env:AI_CM_HUB_ACTIVE='deepseek'   # optional: chatgpt (default) or deepseek
 npm run tauri:dev
 ```
+
+To test the badge without logging in, point a tab at a local page that contains
+`#ai-context-widget .ai-widget-text`:
+
+```powershell
+$env:AI_CM_HUB_URL_DEEPSEEK='http://127.0.0.1:8765/'
+$env:AI_CM_HUB_ACTIVE='deepseek'
+npm run tauri:dev
+```
+
+`AI_CM_HUB_URL_<SITE>` overrides any site URL for development; it is not used
+in normal runs.
 
 Build a local binary (optional):
 
@@ -56,43 +71,52 @@ npm run tauri:build
 ## How it works
 
 ```
-Tauri window
-  └─ one WebView2
-       ├─ polyfill.js                 chrome.* shim for the desktop bundle
-       ├─ utils/debug.js
-       ├─ host-guarded interceptors   Claude / DeepSeek / Gemini
-       ├─ content.js                  existing extension UI + DOM adapters
-       └─ hub/hub-ui.js               tab bar + shared badge (shadow DOM)
+Tauri window "hub"
+  ├─ webview "hubbar"      local ui/index.html — tabs, badge, reload
+  └─ webview "site-chatgpt"  https://chatgpt.com/
+     webview "site-deepseek" https://chat.deepseek.com/
+          └─ initialization_script: pake-bundle.hub.js
+               ├─ polyfill.js              chrome.* shim for the desktop bundle
+               ├─ utils/debug.js
+               ├─ host-guarded interceptors Claude / DeepSeek / Gemini
+               └─ content.js               extension UI + DOM adapters
 ```
 
 - `tools/build-hub-bundle.mjs` concatenates the extension files into
   `ai-context-monitor/pake-bundle.hub.js`.
-- The Rust shell loads `pake-bundle.hub.js` through
-  `initialization_script`, so it runs before page scripts.
-- Tabs use `location.assign`; no Rust IPC and no remote page capabilities.
-- `window.name` stores `{ pct: { chatgpt, claude, gemini, deepseek }, collapsed }`.
-  It is preserved across same-window navigations, which is enough for a spike.
+- `src-tauri/src/lib.rs` creates the base window with
+  `tauri::WindowBuilder`, then adds the top bar and content webviews with
+  `window.add_child(...)`. This API requires the Tauri `unstable` feature.
+- Switching tabs calls the `hub_switch` command. It hides every other content
+  webview, shows the requested one and gives it focus.
+- The Rust shell polls each content webview with `eval_with_callback` and reads
+  `#ai-context-widget .ai-widget-text`. The local top bar listens for the
+  `hub-state` event and renders the result.
+- Remote AI pages have **no Tauri command capability**. Only the local
+  `hubbar` webview may listen to `hub-state`, via
+  `src-tauri/capabilities/hub-bar.json`.
+- `AI_CM_HUB_PROFILE_DIR` overrides the shared WebView2 profile directory;
+  `AI_CM_HUB_ACTIVE` selects the initially visible site.
 
 ## Known issues
 
-- Some sites use `height: 100vh` layouts; the hub bar adds `padding-top: 46px`
-  to `<html>`, which can produce a small scroll offset. Collapse the bar to
-  remove it.
-- Gemini can show a full-screen cookie-consent dialog in the browser's top
-  layer, which sits above the hub bar. Accept the dialog once; the bar is
-  visible afterwards (verified 2026-12-13).
-- The hub bar is injected into the page; a site with aggressive CSP or DOM
-  rewrites could remove it.
-- Only four sites; Qwen, Perplexity, Google Search AI and AI Studio are not in
-  the tab bar yet.
+- The top bar is a separate webview. If a site opens a full-screen modal, it can
+  cover the bar until the modal is dismissed.
+- `eval_with_callback` is a Tauri API behind the `unstable` feature; it may
+  change in future Tauri releases.
 - The extension bundle is copied from `ai-desktop-app/ai-context-monitor`; it
   must be refreshed after extension releases.
+- Only ChatGPT and DeepSeek are wired. Claude and Gemini need their own site
+  definitions and a login check inside child webviews.
+- Memory is significant: three webviews (hub bar + ChatGPT + a local test page)
+  used about **551 MB** of WebView2 working set at 100% scale. Four real AI
+  sites will be heavier; measure before calling this a product.
+- The DeepSeek login page shows an “unusual environment” warning inside
+  WebView2. It can be dismissed and the password form works, but this may change.
 
 ## Next steps
 
-1. Replace URL navigation with Tauri 2 child webviews or a real tab manager so
-   each site keeps its SPA state.
-2. Move the shared badge state from `window.name` to a small Rust store and IPC
-   with a capability limited to the hub window.
+1. Verify login, cookies and memory with ChatGPT + DeepSeek in child webviews.
+2. Add Claude and Gemini to `SITES` and the top bar.
 3. Add a per-site health check and a "refresh extension bundle" script.
 4. Add a unified "all chats" view only after the tab spike is validated.

@@ -1,1 +1,1 @@
-{}
+{"hub-bar":{"identifier":"hub-bar","description":"Only the local hub bar may listen to hub state events. Remote AI pages get no Tauri IPC.","local":true,"webviews":["hubbar"],"permissions":["core:event:default"]}}

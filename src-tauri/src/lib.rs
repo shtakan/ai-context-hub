@@ -1,29 +1,143 @@
-//! AI Context Hub — spike shell.
+//! AI Context Hub — spike shell with child webviews.
 //!
-//! One WebView2 window, tabs injected into the page, shared badge via a local
-//! hub bar. Not a release shell: no updater, no code signing, no capability
-//! hardening. The goal is to validate the tab + badge experience.
+//! One base window, a local top bar webview and one child webview per AI chat
+//! site. Switching tabs only shows/hides webviews, so the SPA state survives.
+//! The shared badge is read from each page by the Rust shell; remote pages get
+//! no Tauri IPC capability.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Mutex;
 use std::time::Duration;
 
+use serde::Serialize;
 use tauri::webview::{NewWindowFeatures, NewWindowResponse, PageLoadEvent};
-use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{
+    AppHandle, Emitter, EventTarget, LogicalPosition, LogicalSize, Manager, PhysicalSize, Url,
+    WebviewBuilder, WebviewUrl, WebviewWindowBuilder, Window, WindowBuilder, WindowEvent,
+};
 
 const APP_NAME: &str = "AI Context Hub";
 const PROFILE_DIR: &str = "AI-Context-Hub";
-const HOME_URL: &str = "https://chatgpt.com/";
+const WINDOW_LABEL: &str = "hub";
+const BAR_LABEL: &str = "hubbar";
+const BAR_HEIGHT: f64 = 48.0;
 const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
     (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36";
-const PAKE_BROWSER_ARGS: &str =
-    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+const PAKE_BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
     --disable-blink-features=AutomationControlled";
 
 const HUB_BUNDLE: &str = include_str!("../../ai-context-monitor/pake-bundle.hub.js");
 
+/// Read the extension widget text from a content page. The result is a JSON
+/// string, so the Rust callback can parse `"42 %"` instead of raw JS output.
+const BADGE_SCRIPT: &str = r#"(function () {
+  try {
+    var el = document.querySelector('#ai-context-widget .ai-widget-text');
+    return el ? String(el.textContent || '').trim() : '';
+  } catch (e) {
+    return '';
+  }
+})()"#;
+
 static POPUP_COUNTER: AtomicU32 = AtomicU32::new(0);
+
+struct SiteDef {
+    id: &'static str,
+    label: &'static str,
+    url: &'static str,
+    webview: &'static str,
+}
+
+const SITES: &[SiteDef] = &[
+    SiteDef {
+        id: "chatgpt",
+        label: "ChatGPT",
+        url: "https://chatgpt.com/",
+        webview: "site-chatgpt",
+    },
+    SiteDef {
+        id: "deepseek",
+        label: "DeepSeek",
+        url: "https://chat.deepseek.com/",
+        webview: "site-deepseek",
+    },
+];
+
+#[derive(Default)]
+struct SiteState {
+    pct: String,
+    loaded: bool,
+}
+
+struct HubInner {
+    active: &'static str,
+    sites: HashMap<&'static str, SiteState>,
+}
+
+struct HubState(Mutex<HubInner>);
+
+impl HubState {
+    fn new() -> Self {
+        let requested = std::env::var("AI_CM_HUB_ACTIVE").ok();
+        let active = requested
+            .as_deref()
+            .and_then(site_by_id)
+            .unwrap_or(&SITES[0])
+            .id;
+        let sites = SITES
+            .iter()
+            .map(|site| (site.id, SiteState::default()))
+            .collect();
+        Self(Mutex::new(HubInner { active, sites }))
+    }
+}
+
+#[derive(Clone, Serialize)]
+struct SiteView {
+    id: &'static str,
+    label: &'static str,
+    pct: String,
+    loaded: bool,
+    active: bool,
+}
+
+#[derive(Clone, Serialize)]
+struct HubView {
+    active: &'static str,
+    sites: Vec<SiteView>,
+}
+
+fn site_by_id(id: &str) -> Option<&'static SiteDef> {
+    SITES.iter().find(|site| site.id == id)
+}
+
+fn hub_view(app: &AppHandle) -> HubView {
+    let state = app.state::<HubState>();
+    let inner = state.0.lock().expect("hub state poisoned");
+    HubView {
+        active: inner.active,
+        sites: SITES
+            .iter()
+            .map(|site| {
+                let site_state = inner.sites.get(site.id);
+                SiteView {
+                    id: site.id,
+                    label: site.label,
+                    pct: site_state.map(|s| s.pct.clone()).unwrap_or_default(),
+                    loaded: site_state.map(|s| s.loaded).unwrap_or(false),
+                    active: site.id == inner.active,
+                }
+            })
+            .collect(),
+    }
+}
+
+fn emit_state(app: &AppHandle) {
+    let view = hub_view(app);
+    let _ = app.emit_to(EventTarget::webview(BAR_LABEL), "hub-state", view);
+}
 
 fn profile_dir(app: &AppHandle) -> std::io::Result<PathBuf> {
     if let Ok(value) = std::env::var("AI_CM_HUB_PROFILE_DIR") {
@@ -40,49 +154,91 @@ fn profile_dir(app: &AppHandle) -> std::io::Result<PathBuf> {
     Ok(path)
 }
 
-fn nav_allowed(url: &Url) -> bool {
-    matches!(
-        url.scheme(),
-        "https" | "http" | "about" | "data" | "blob"
-    )
+fn site_url(site: &SiteDef) -> String {
+    let key = format!("AI_CM_HUB_URL_{}", site.id.to_uppercase());
+    std::env::var(key).unwrap_or_else(|_| site.url.to_string())
 }
 
-fn create_main_window(app: &AppHandle, visible: bool) -> tauri::Result<WebviewWindow> {
-    let profile = profile_dir(app)?;
-    let app_for_popup = app.clone();
-    let home = std::env::var("AI_CM_HUB_HOME").unwrap_or_else(|_| HOME_URL.to_string());
-    let window = WebviewWindowBuilder::new(
-        app,
-        "hub",
-        WebviewUrl::External(home.parse().expect("home URL must parse")),
-    )
-    .title(APP_NAME)
-    .inner_size(1280.0, 860.0)
-    .min_inner_size(900.0, 600.0)
-    .center()
-    .visible(visible)
-    .data_directory(profile)
-    .user_agent(USER_AGENT)
-    .additional_browser_args(PAKE_BROWSER_ARGS)
-    .initialization_script(HUB_BUNDLE)
-    .on_navigation(nav_allowed)
-    .on_new_window(move |url, features| open_popup(&app_for_popup, url, features))
-    .build()?;
+fn nav_allowed(url: &Url) -> bool {
+    matches!(url.scheme(), "https" | "http" | "about" | "data" | "blob")
+}
 
-    let app_for_close = app.clone();
-    let _ = window.on_window_event(move |event| {
-        if let tauri::WindowEvent::CloseRequested { .. } = event {
-            app_for_close.exit(0);
+fn layout_webviews(window: &Window) {
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let Ok(physical) = window.inner_size() else {
+        return;
+    };
+    let logical = physical.to_logical::<f64>(scale);
+    let width = logical.width.max(1.0);
+    let height = logical.height.max(1.0);
+    let bar_height = BAR_HEIGHT.min(height);
+    let app = window.app_handle();
+
+    if let Some(bar) = app.get_webview(BAR_LABEL) {
+        let _ = bar.set_position(LogicalPosition::new(0.0, 0.0));
+        let _ = bar.set_size(LogicalSize::new(width, bar_height));
+    }
+
+    for site in SITES {
+        if let Some(webview) = app.get_webview(site.webview) {
+            let _ = webview.set_position(LogicalPosition::new(0.0, bar_height));
+            let _ = webview.set_size(LogicalSize::new(width, (height - bar_height).max(1.0)));
+        }
+    }
+}
+
+fn set_loaded(app: &AppHandle, site_id: &'static str, loaded: bool) {
+    let changed = {
+        let state = app.state::<HubState>();
+        let mut inner = state.0.lock().expect("hub state poisoned");
+        match inner.sites.get_mut(site_id) {
+            Some(site) if site.loaded != loaded => {
+                site.loaded = loaded;
+                true
+            }
+            _ => false,
+        }
+    };
+    if changed {
+        emit_state(app);
+    }
+}
+
+fn update_pct(app: &AppHandle, site_id: &'static str, pct: String) {
+    let changed = {
+        let state = app.state::<HubState>();
+        let mut inner = state.0.lock().expect("hub state poisoned");
+        match inner.sites.get_mut(site_id) {
+            Some(site) if site.pct != pct => {
+                site.pct = pct;
+                true
+            }
+            _ => false,
+        }
+    };
+    if changed {
+        emit_state(app);
+    }
+}
+
+fn spawn_badge_poller(app: AppHandle) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_millis(800));
+        for site in SITES {
+            let Some(webview) = app.get_webview(site.webview) else {
+                continue;
+            };
+            let app_for_callback = app.clone();
+            let site_id = site.id;
+            let _ = webview.eval_with_callback(BADGE_SCRIPT, move |raw| {
+                let text = serde_json::from_str::<serde_json::Value>(&raw)
+                    .ok()
+                    .and_then(|value| value.as_str().map(str::to_owned))
+                    .unwrap_or_default();
+                update_pct(&app_for_callback, site_id, text);
+            });
         }
     });
-
-    let fallback = window.clone();
-    std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(3000));
-        let _ = fallback.show();
-    });
-
-    Ok(window)
 }
 
 fn open_popup(
@@ -131,26 +287,164 @@ fn open_popup(
     }
 }
 
+fn create_main_window(app: &AppHandle) -> tauri::Result<Window> {
+    let profile = profile_dir(app)?;
+    let window = WindowBuilder::new(app, WINDOW_LABEL)
+        .title(APP_NAME)
+        .inner_size(1280.0, 860.0)
+        .min_inner_size(900.0, 600.0)
+        .center()
+        .visible(false)
+        .build()?;
+
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let physical = window
+        .inner_size()
+        .unwrap_or_else(|_| PhysicalSize::new((1280.0 * scale) as u32, (860.0 * scale) as u32));
+    let logical = physical.to_logical::<f64>(scale);
+    let width = logical.width.max(1.0);
+    let height = logical.height.max(1.0);
+    let bar_height = BAR_HEIGHT.min(height);
+    let content_size = LogicalSize::new(width, (height - bar_height).max(1.0));
+
+    let bar = WebviewBuilder::new(BAR_LABEL, WebviewUrl::App("index.html".into()))
+        .data_directory(profile.clone())
+        .user_agent(USER_AGENT)
+        .additional_browser_args(PAKE_BROWSER_ARGS)
+        .focused(false);
+    window.add_child(
+        bar,
+        LogicalPosition::new(0.0, 0.0),
+        LogicalSize::new(width, bar_height),
+    )?;
+
+    let active = app.state::<HubState>().0.lock().unwrap().active;
+    if let Some(def) = site_by_id(active) {
+        let _ = window.set_title(&format!("{APP_NAME} — {}", def.label));
+    }
+
+    for site in SITES {
+        let app_for_popup = app.clone();
+        let app_for_load = app.clone();
+        let site_id = site.id;
+        let url: Url = site_url(site).parse().expect("site URL must parse");
+        let builder = WebviewBuilder::new(site.webview, WebviewUrl::External(url))
+            .data_directory(profile.clone())
+            .user_agent(USER_AGENT)
+            .additional_browser_args(PAKE_BROWSER_ARGS)
+            .initialization_script(HUB_BUNDLE)
+            .focused(false)
+            .on_navigation(nav_allowed)
+            .on_new_window(move |url, features| open_popup(&app_for_popup, url, features))
+            .on_page_load(move |_webview, payload| match payload.event() {
+                PageLoadEvent::Started => set_loaded(&app_for_load, site_id, false),
+                PageLoadEvent::Finished => set_loaded(&app_for_load, site_id, true),
+            });
+
+        let webview =
+            window.add_child(builder, LogicalPosition::new(0.0, bar_height), content_size)?;
+        if site.id != active {
+            let _ = webview.hide();
+        }
+    }
+
+    let window_for_events = window.clone();
+    window.on_window_event(move |event| match event {
+        WindowEvent::Resized(_) => layout_webviews(&window_for_events),
+        WindowEvent::CloseRequested { .. } => {
+            window_for_events.app_handle().exit(0);
+        }
+        _ => {}
+    });
+
+    let active_webview = site_by_id(active)
+        .map(|site| site.webview)
+        .unwrap_or(SITES[0].webview);
+    let window_for_show = window.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(700));
+        let _ = window_for_show.show();
+        let _ = window_for_show.set_focus();
+        if let Some(webview) = window_for_show.app_handle().get_webview(active_webview) {
+            let _ = webview.set_focus();
+        }
+    });
+
+    Ok(window)
+}
+
+#[tauri::command]
+fn hub_get_state(app: AppHandle) -> HubView {
+    hub_view(&app)
+}
+
+#[tauri::command]
+async fn hub_switch(app: AppHandle, site: String) -> Result<(), String> {
+    let Some(def) = site_by_id(&site) else {
+        return Err(format!("unknown site: {site}"));
+    };
+
+    {
+        let state = app.state::<HubState>();
+        let mut inner = state
+            .0
+            .lock()
+            .map_err(|_| "hub state poisoned".to_string())?;
+        inner.active = def.id;
+    }
+
+    for other in SITES {
+        if other.id == def.id {
+            continue;
+        }
+        if let Some(webview) = app.get_webview(other.webview) {
+            let _ = webview.hide();
+        }
+    }
+    if let Some(webview) = app.get_webview(def.webview) {
+        let _ = webview.show();
+        let _ = webview.set_focus();
+    }
+
+    if let Some(window) = app.get_window(WINDOW_LABEL) {
+        let _ = window.set_title(&format!("{APP_NAME} — {}", def.label));
+    }
+    emit_state(&app);
+    Ok(())
+}
+
+#[tauri::command]
+async fn hub_reload(app: AppHandle) -> Result<(), String> {
+    let active = {
+        let state = app.state::<HubState>();
+        let inner = state
+            .0
+            .lock()
+            .map_err(|_| "hub state poisoned".to_string())?;
+        inner.active
+    };
+    let Some(def) = site_by_id(active) else {
+        return Err(format!("unknown active site: {active}"));
+    };
+    let Some(webview) = app.get_webview(def.webview) else {
+        return Err(format!("missing webview: {}", def.webview));
+    };
+    webview.reload().map_err(|error| error.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let startup_revealed = Arc::new(AtomicBool::new(false));
-
     tauri::Builder::default()
+        .manage(HubState::new())
+        .invoke_handler(tauri::generate_handler![
+            hub_get_state,
+            hub_switch,
+            hub_reload
+        ])
         .setup(|app| {
-            let _ = create_main_window(app.handle(), false)?;
+            create_main_window(app.handle())?;
+            spawn_badge_poller(app.handle().clone());
             Ok(())
-        })
-        .on_page_load(move |webview, payload| {
-            if webview.label() != "hub" || !matches!(payload.event(), PageLoadEvent::Finished) {
-                return;
-            }
-            if startup_revealed.swap(true, Ordering::AcqRel) {
-                return;
-            }
-            if let Some(window) = webview.app_handle().get_webview_window("hub") {
-                let _ = window.show();
-                let _ = window.set_focus();
-            }
         })
         .build(tauri::generate_context!())
         .expect("error while building AI Context Hub")

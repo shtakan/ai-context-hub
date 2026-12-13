@@ -2,18 +2,253 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AI Context Hub</title>
   <style>
-    body { margin: 0; background: #0b0d13; color: #e8eaf1; font-family: "Segoe UI", Arial, sans-serif; }
-    main { max-width: 640px; margin: 10vh auto; padding: 0 24px; }
-    h1 { font-size: 32px; }
-    p { color: #a2a9bd; line-height: 1.6; }
+    :root {
+      color-scheme: dark;
+      --bg: #0b0d13;
+      --panel: #151925;
+      --line: #252b3b;
+      --text: #e8eaf1;
+      --muted: #a2a9bd;
+      --ok: #5eead4;
+      --warn: #f5b35c;
+      --danger: #ff6b6b;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 48px; overflow: hidden; background: var(--bg); }
+    body {
+      color: var(--text);
+      font: 13px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      user-select: none;
+    }
+    .bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 48px;
+      padding: 0 10px;
+      background: rgba(11, 13, 19, .96);
+      border-bottom: 1px solid var(--line);
+      backdrop-filter: blur(12px);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-weight: 700;
+      white-space: nowrap;
+      padding-right: 4px;
+    }
+    .mark {
+      display: grid;
+      place-items: center;
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      background: conic-gradient(#7c9cff 0 72%, #2a2f45 72% 100%);
+    }
+    .mark::after {
+      content: "";
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--bg);
+    }
+    .tabs { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; }
+    button { font: inherit; color: inherit; border: 0; background: transparent; cursor: pointer; }
+    .tab {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 8px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .tab:hover { background: #1a1f2e; color: var(--text); }
+    .tab.active { background: #1a1f2e; color: var(--text); }
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #3a4155;
+      display: block;
+    }
+    .dot.ok { background: var(--ok); }
+    .dot.warn { background: var(--warn); }
+    .dot.danger { background: var(--danger); }
+    .dot.idle { background: #3a4155; }
+    .spacer { flex: 1; }
+    .badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      height: 30px;
+      padding: 0 10px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--panel);
+      white-space: nowrap;
+    }
+    .badge .pct { font-weight: 700; color: var(--muted); }
+    .badge .pct.ok { color: var(--ok); }
+    .badge .pct.warn { color: var(--warn); }
+    .badge .pct.danger { color: var(--danger); }
+    .badge .label { color: var(--muted); font-size: 11px; }
+    .icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      color: var(--muted);
+      font-size: 16px;
+      line-height: 1;
+    }
+    .icon:hover { background: #1a1f2e; color: var(--text); }
+    .icon.spin { animation: spin .6s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .status { color: var(--muted); font-size: 11px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    @media (max-width: 720px) {
+      .brand span:last-child { display: none; }
+      .tab { padding: 0 7px; }
+      .badge .label, .status { display: none; }
+    }
   </style>
 </head>
 <body>
-  <main>
-    <h1>AI Context Hub</h1>
-    <p>Spike shell. The real UI is injected into the AI chat pages.</p>
-  </main>
+  <div class="bar">
+    <div class="brand"><span class="mark"></span><span>AI Context Hub</span></div>
+    <div class="tabs" id="tabs"></div>
+    <span class="spacer"></span>
+    <span class="status" id="status"></span>
+    <div class="badge" title="Context usage of the active tab">
+      <span class="pct" id="pct">—</span>
+      <span class="label" id="site-label">context</span>
+    </div>
+    <button class="icon" id="reload" type="button" title="Reload active tab" aria-label="Reload active tab">⟳</button>
+  </div>
+  <script>
+    (function () {
+      'use strict';
+
+      var tauri = window.__TAURI__;
+      var tabsEl = document.getElementById('tabs');
+      var pctEl = document.getElementById('pct');
+      var labelEl = document.getElementById('site-label');
+      var statusEl = document.getElementById('status');
+      var reloadEl = document.getElementById('reload');
+      var state = { active: '', sites: [] };
+      var tabNodes = {};
+
+      function pctValue(text) {
+        var match = String(text || '').replace(',', '.').match(/(\d+(?:\.\d+)?)\s*%/);
+        return match ? parseFloat(match[1]) : null;
+      }
+
+      function zone(text) {
+        var pct = pctValue(text);
+        if (pct === null) return 'idle';
+        if (pct >= 80) return 'danger';
+        if (pct >= 50) return 'warn';
+        return 'ok';
+      }
+
+      function setStatus(text) {
+        statusEl.textContent = text || '';
+        statusEl.title = text || '';
+      }
+
+      function ensureTabs() {
+        var ids = state.sites.map(function (site) { return site.id; }).join(',');
+        if (tabsEl.getAttribute('data-ids') === ids) return;
+        tabsEl.setAttribute('data-ids', ids);
+        tabsEl.textContent = '';
+        tabNodes = {};
+        state.sites.forEach(function (site) {
+          var button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'tab';
+          button.setAttribute('data-site', site.id);
+
+          var dot = document.createElement('span');
+          dot.className = 'dot idle';
+          dot.setAttribute('data-dot', site.id);
+
+          var label = document.createElement('span');
+          label.textContent = site.label;
+
+          button.appendChild(dot);
+          button.appendChild(label);
+          button.addEventListener('click', function () {
+            invoke('hub_switch', { site: site.id }).catch(function (error) {
+              setStatus(String(error));
+            });
+          });
+          tabsEl.appendChild(button);
+          tabNodes[site.id] = { button: button, dot: dot };
+        });
+      }
+
+      function render() {
+        ensureTabs();
+        var active = null;
+        state.sites.forEach(function (site) {
+          var node = tabNodes[site.id];
+          if (!node) return;
+          var isActive = site.id === state.active;
+          if (isActive) active = site;
+          node.button.classList.toggle('active', isActive);
+          node.dot.className = 'dot ' + (site.loaded ? zone(site.pct) : 'idle');
+          node.button.title = site.label + (site.pct ? ' — ' + site.pct : ' — no data yet');
+        });
+
+        if (active) {
+          pctEl.textContent = active.pct || '—';
+          pctEl.className = 'pct ' + (active.loaded ? zone(active.pct) : 'idle');
+          labelEl.textContent = active.loaded ? 'context' : 'loading…';
+        }
+      }
+
+      function invoke(command, args) {
+        if (!tauri || !tauri.core) {
+          return Promise.reject(new Error('Tauri API is unavailable'));
+        }
+        return tauri.core.invoke(command, args);
+      }
+
+      reloadEl.addEventListener('click', function () {
+        reloadEl.classList.add('spin');
+        invoke('hub_reload')
+          .catch(function (error) { setStatus(String(error)); })
+          .finally(function () {
+            window.setTimeout(function () { reloadEl.classList.remove('spin'); }, 600);
+          });
+      });
+
+      async function start() {
+        if (!tauri || !tauri.event) {
+          setStatus('Tauri API is unavailable');
+          return;
+        }
+        await tauri.event.listen('hub-state', function (event) {
+          state = event.payload || state;
+          render();
+        });
+        try {
+          state = await invoke('hub_get_state');
+          render();
+        } catch (error) {
+          setStatus(String(error));
+        }
+      }
+
+      start().catch(function (error) {
+        setStatus(String(error));
+      });
+    })();
+  </script>
 </body>
 </html>

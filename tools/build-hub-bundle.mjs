@@ -79,7 +79,7 @@ function section(rel, code) {
 }
 
 let bundle = '/* AI Context Hub — spike bundle (generated) */\n';
-bundle += '/* One webview, four AI chat sites, shared hub bar. */\n';
+bundle += '/* Per-site content bundle: extension UI + platform interceptors. */\n';
 bundle += section('polyfill.js', read('polyfill.js'));
 
 bundle += section('pake-relay.js', `
@@ -114,7 +114,6 @@ for (const platform of PLATFORMS) {
 }
 
 bundle += section('content.js', read('content.js'));
-bundle += section('hub/hub-ui.js', read('../hub/hub-ui.js'));
 
 fs.writeFileSync(OUT, bundle, 'utf8');
 const size = fs.statSync(OUT).size;

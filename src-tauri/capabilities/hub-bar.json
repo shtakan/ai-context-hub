@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "hub-bar",
+  "description": "Only the local hub bar may listen to hub state events. Remote AI pages get no Tauri IPC.",
+  "webviews": ["hubbar"],
+  "permissions": ["core:event:default"]
+}
