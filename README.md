@@ -20,6 +20,9 @@ plus a shared context badge. This is a prototype, not a release candidate.
 - Sign-in popups open in normal Tauri windows (no hub injection).
 - All webviews share one WebView2 profile directory, so cookies and logins are
   shared.
+- Verified on 2026-12-13: typed text survived switching ChatGPT → DeepSeek →
+  ChatGPT; badge updated from a local test page at 12/55/91%; reload reloaded
+  the active tab.
 
 ## What it is not
 
@@ -116,7 +119,9 @@ Tauri window "hub"
 
 ## Next steps
 
-1. Verify login, cookies and memory with ChatGPT + DeepSeek in child webviews.
+1. Verify login and a real chat with the extension widget on ChatGPT +
+   DeepSeek (the current run checked the login pages and SPA state, not a
+   signed-in conversation).
 2. Add Claude and Gemini to `SITES` and the top bar.
 3. Add a per-site health check and a "refresh extension bundle" script.
 4. Add a unified "all chats" view only after the tab spike is validated.
