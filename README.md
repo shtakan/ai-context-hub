@@ -10,6 +10,8 @@ shared context badge. This is a prototype, not a release candidate.
 - A single WebView2 window opens ChatGPT.
 - A hub bar is injected on all four sites: tabs, active site, last-known
   context percentage and a collapse button.
+- Verified on ChatGPT, Claude and DeepSeek; Gemini shows the bar after
+  accepting the full-screen cookie dialog.
 - Clicking a tab navigates the same webview to the site home URL. The WebView2
   profile keeps cookies and logins.
 - The extension bundle is injected into every page; platform interceptors are
@@ -78,7 +80,7 @@ Tauri window
   remove it.
 - Gemini can show a full-screen cookie-consent dialog in the browser's top
   layer, which sits above the hub bar. Accept the dialog once; the bar is
-  visible afterwards.
+  visible afterwards (verified 2026-12-13).
 - The hub bar is injected into the page; a site with aggressive CSP or DOM
   rewrites could remove it.
 - Only four sites; Qwen, Perplexity, Google Search AI and AI Studio are not in
