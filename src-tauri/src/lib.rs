@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -34,10 +34,53 @@ const HUB_BUNDLE: &str = include_str!("../../ai-context-monitor/pake-bundle.hub.
 /// string, so the Rust callback can parse `"42 %"` instead of raw JS output.
 const BADGE_SCRIPT: &str = r#"(function () {
   try {
+    var host = String(location.hostname || '');
+    var path = String(location.pathname || '');
+    if ((host.indexOf('chatgpt.com') !== -1 || host.indexOf('chat.openai.com') !== -1) && path === '/') {
+      return '';
+    }
     var el = document.querySelector('#ai-context-widget .ai-widget-text');
-    return el ? String(el.textContent || '').trim() : '';
+    var text = el ? String(el.textContent || '').trim() : '';
+    if (text && text !== '—') return text;
+    var state = window.AiCmState || {};
+    var pct = typeof state.lastPercentage === 'number' ? state.lastPercentage : null;
+    if (pct === null || !isFinite(pct) || pct < 0) return '';
+    return (Math.round(pct * 10) / 10) + '%';
   } catch (e) {
     return '';
+  }
+})()"#;
+
+/// Opt-in diagnostics (`AI_CM_HUB_DIAG=1`): metadata only, no conversation text.
+const DIAG_SCRIPT: &str = r#"(function () {
+  try {
+    var s = window.AiCmState || {};
+    var w = document.getElementById('ai-context-widget');
+    var t = w && w.querySelector('.ai-widget-text');
+    var rect = w && w.getBoundingClientRect ? w.getBoundingClientRect() : null;
+    return {
+      path: String(location.pathname || ''),
+      ready: document.readyState,
+      widget: !!w,
+      widgetText: t ? String(t.textContent || '').trim() : '',
+      widgetW: rect ? Math.round(rect.width) : 0,
+      adapter: s.currentAdapter && s.currentAdapter.siteName ? s.currentAdapter.siteName : '',
+      init: s.isInitialized === true,
+      lastPct: typeof s.lastPercentage === 'number' ? s.lastPercentage : null,
+      safePct: typeof s.safePct === 'number' ? s.safePct : null,
+      baseSeen: s.baseSeen === true,
+      baseComplete: s.baseComplete === true,
+      baseCount: typeof s.baseCount === 'number' ? s.baseCount : null,
+      baseTextLen: typeof s.baseText === 'string' ? s.baseText.length : null,
+      suppressed: s.badgeSuppressed === true,
+      stale: s.stale === true,
+      model: typeof s.detectedModelSlug === 'string' ? s.detectedModelSlug : '',
+      msgs: Array.isArray(s.lastDetailMessages) ? s.lastDetailMessages.length : null,
+      drawSig: typeof s.lastDrawSig === 'string' ? s.lastDrawSig : '',
+      emitSig: typeof s.lastEmitSig === 'string' ? s.lastEmitSig : ''
+    };
+  } catch (e) {
+    return { error: String(e) };
   }
 })()"#;
 
@@ -240,7 +283,23 @@ fn update_pct(app: &AppHandle, site_id: &'static str, pct: String) {
     }
 }
 
+fn append_diag(site: &str, value: &str) {
+    use std::io::Write;
+    let path = std::env::var("AI_CM_HUB_DIAG_FILE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| std::env::temp_dir().join("ai-context-hub-diag.jsonl"));
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        let _ = writeln!(file, "{site}\t{value}");
+    }
+}
+
 fn spawn_badge_poller(app: AppHandle) {
+    let diag = std::env::var("AI_CM_HUB_DIAG").ok().as_deref() == Some("1");
+    let last_diag = Arc::new(Mutex::new(HashMap::<&'static str, String>::new()));
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_millis(800));
         for site in SITES {
@@ -249,12 +308,55 @@ fn spawn_badge_poller(app: AppHandle) {
             };
             let app_for_callback = app.clone();
             let site_id = site.id;
-            let _ = webview.eval_with_callback(BADGE_SCRIPT, move |raw| {
-                let text = serde_json::from_str::<serde_json::Value>(&raw)
-                    .ok()
-                    .and_then(|value| value.as_str().map(str::to_owned))
-                    .unwrap_or_default();
-                update_pct(&app_for_callback, site_id, text);
+            let last_diag = last_diag.clone();
+            let script = if diag { DIAG_SCRIPT } else { BADGE_SCRIPT };
+            let _ = webview.eval_with_callback(script, move |raw| {
+                let parsed = serde_json::from_str::<serde_json::Value>(&raw).ok();
+                if diag {
+                    if let Some(value) = parsed {
+                        let path = value
+                            .get("path")
+                            .and_then(|item| item.as_str())
+                            .unwrap_or_default();
+                        let is_chatgpt_home = site_id == "chatgpt" && path == "/";
+                        let widget_text = value
+                            .get("widgetText")
+                            .and_then(|item| item.as_str())
+                            .unwrap_or_default();
+                        let text = if is_chatgpt_home {
+                            String::new()
+                        } else if !widget_text.is_empty() && widget_text != "—" {
+                            widget_text.to_string()
+                        } else {
+                            value
+                                .get("lastPct")
+                                .and_then(|item| item.as_f64())
+                                .filter(|pct| *pct >= 0.0 && pct.is_finite())
+                                .map(|pct| format!("{:.1}%", pct))
+                                .unwrap_or_default()
+                        };
+                        update_pct(&app_for_callback, site_id, text);
+                        let serialized = value.to_string();
+                        let changed = {
+                            let mut guard = last_diag.lock().expect("diag state poisoned");
+                            match guard.get(site_id) {
+                                Some(previous) if previous == &serialized => false,
+                                _ => {
+                                    guard.insert(site_id, serialized.clone());
+                                    true
+                                }
+                            }
+                        };
+                        if changed {
+                            append_diag(site_id, &serialized);
+                        }
+                    }
+                } else {
+                    let text = parsed
+                        .and_then(|value| value.as_str().map(str::to_owned))
+                        .unwrap_or_default();
+                    update_pct(&app_for_callback, site_id, text);
+                }
             });
         }
     });

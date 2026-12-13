@@ -23,9 +23,17 @@ candidate.
 - Sign-in popups open in normal Tauri windows (no hub injection).
 - All webviews share one WebView2 profile directory, so cookies and logins are
   shared.
+- A hub-only SPA watcher dispatches `ai-cm-conversation-changed` on ChatGPT
+  route changes, so the extension resets the previous conversation's
+  percentage instead of carrying it into the next chat.
+- If the in-page widget is missing (Gemini), the top bar falls back to
+  `AiCmState.lastPercentage`. On a ChatGPT new-chat page the top bar shows
+  `—` and the stale in-page widget is hidden.
 - Verified on 2026-12-13: typed text survived switching ChatGPT → DeepSeek →
-  ChatGPT; badge updated from a local test page at 12/55/91%; reload reloaded
-  the active tab.
+  ChatGPT; ChatGPT chat-to-chat reset went `0.9% → — → 1.7%`; a new ChatGPT
+  chat showed `—`, not the previous chat's value; Gemini's top bar showed
+  `0.4%` even though its in-page widget was missing; badge updated from a
+  local test page at 12/55/91%; reload reloaded the active tab.
 
 ## What it is not
 
@@ -107,6 +115,15 @@ Tauri window "hub"
   `src-tauri/capabilities/hub-bar.json`.
 - `AI_CM_HUB_PROFILE_DIR` overrides the shared WebView2 profile directory;
   `AI_CM_HUB_ACTIVE` selects the initially visible site.
+- `hub/spa-watch.js` is ChatGPT-only. It watches `location.href`, emits the
+  extension's conversation-change event on route changes and hides the
+  in-page widget on the new-chat page.
+- `BADGE_SCRIPT` first reads the in-page widget, then falls back to
+  `AiCmState.lastPercentage`. On ChatGPT `/` it returns an empty value; the
+  top bar renders `—`.
+- `AI_CM_HUB_DIAG=1` writes metadata-only diagnostics (path, widget state,
+  flags, no conversation text) to `AI_CM_HUB_DIAG_FILE`, default
+  `%TEMP%\ai-context-hub-diag.jsonl`.
 
 ## Known issues
 
@@ -122,6 +139,12 @@ Tauri window "hub"
 - Gemini redirects to a normal Google sign-in / 2-step verification flow.
   Complete it manually in a disposable profile; don't share a profile with a
   personal browser session.
+- Gemini's **in-page** floating widget may not be created at all (the hub top
+  bar still shows the percentage from `AiCmState`). This is an extension-level
+  widget-lifecycle issue, not a badge-state issue.
+- ChatGPT's DOM adapter can still read the previous conversation's hidden tree
+  on `/`; the hub hides the stale in-page widget and blanks the top bar, but
+  the underlying adapter should eventually ignore hidden nodes.
 - Memory is significant. With a local test page: lazy startup (bar + one
   content webview) used about **353 MB** of WebView2 working set; after opening
   all four tabs (five webviews) it grew to about **574 MB**. Real AI sites are
@@ -135,7 +158,10 @@ Tauri window "hub"
 1. Verify manual login and a real chat with the extension widget on all four
    sites. Claude's Cloudflare challenge and Gemini's Google 2FA are the two
    likely blockers.
-2. Measure memory with four real signed-in sites; if it is still too heavy,
+2. Fix the extension-level ChatGPT adapter (ignore hidden/old conversation
+   nodes) and Gemini widget creation (survive body replacement), so the
+   in-page widget matches the hub top bar.
+3. Measure memory with four real signed-in sites; if it is still too heavy,
    consider closing inactive webviews or a smaller per-site profile strategy.
-3. Add a per-site health check and a "refresh extension bundle" script.
+4. Add a per-site health check and a "refresh extension bundle" script.
 4. Add a unified "all chats" view only after the tab spike is validated.

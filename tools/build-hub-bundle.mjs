@@ -114,6 +114,7 @@ for (const platform of PLATFORMS) {
 }
 
 bundle += section('content.js', read('content.js'));
+bundle += section('hub/spa-watch.js', read('../hub/spa-watch.js'));
 
 fs.writeFileSync(OUT, bundle, 'utf8');
 const size = fs.statSync(OUT).size;
