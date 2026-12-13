@@ -26,14 +26,17 @@ candidate.
 - A hub-only SPA watcher dispatches `ai-cm-conversation-changed` on ChatGPT
   route changes, so the extension resets the previous conversation's
   percentage instead of carrying it into the next chat.
-- If the in-page widget is missing (Gemini), the top bar falls back to
+- If the in-page widget is missing, the top bar falls back to
   `AiCmState.lastPercentage`. On a ChatGPT new-chat page the top bar shows
   `—` and the stale in-page widget is hidden.
+- Gemini uses Trusted Types: the extension now creates a widget HTML policy
+  once and reuses it. A 1.5 s ensure-loop re-creates the widget if Gemini
+  replaces `document.body`; it respects `showWidget=false`.
 - Verified on 2026-12-13: typed text survived switching ChatGPT → DeepSeek →
   ChatGPT; ChatGPT chat-to-chat reset went `0.9% → — → 1.7%`; a new ChatGPT
-  chat showed `—`, not the previous chat's value; Gemini's top bar showed
-  `0.4%` even though its in-page widget was missing; badge updated from a
-  local test page at 12/55/91%; reload reloaded the active tab.
+  chat showed `—`, not the previous chat's value; Gemini's in-page widget now
+  exists and shows `0.4%` on a real chat; badge updated from a local test page
+  at 12/55/91%; reload reloaded the active tab.
 
 ## What it is not
 
@@ -121,6 +124,9 @@ Tauri window "hub"
 - `BADGE_SCRIPT` first reads the in-page widget, then falls back to
   `AiCmState.lastPercentage`. On ChatGPT `/` it returns an empty value; the
   top bar renders `—`.
+- The extension's `createWidget` creates a Trusted Types policy for its static
+  markup and retries once per 1.5 s while `showWidget` is enabled. The hub
+  bundle therefore matches the desktop extension behavior on Gemini.
 - `AI_CM_HUB_DIAG=1` writes metadata-only diagnostics (path, widget state,
   flags, no conversation text) to `AI_CM_HUB_DIAG_FILE`, default
   `%TEMP%\ai-context-hub-diag.jsonl`.
@@ -139,9 +145,9 @@ Tauri window "hub"
 - Gemini redirects to a normal Google sign-in / 2-step verification flow.
   Complete it manually in a disposable profile; don't share a profile with a
   personal browser session.
-- Gemini's **in-page** floating widget may not be created at all (the hub top
-  bar still shows the percentage from `AiCmState`). This is an extension-level
-  widget-lifecycle issue, not a badge-state issue.
+- Gemini's widget now survives body replacement via the ensure-loop, but a
+  future CSP that disallows every Trusted Types policy name would still block
+  the markup parser. The top bar fallback would keep working.
 - ChatGPT's DOM adapter can still read the previous conversation's hidden tree
   on `/`; the hub hides the stale in-page widget and blanks the top bar, but
   the underlying adapter should eventually ignore hidden nodes.
@@ -159,8 +165,7 @@ Tauri window "hub"
    sites. Claude's Cloudflare challenge and Gemini's Google 2FA are the two
    likely blockers.
 2. Fix the extension-level ChatGPT adapter (ignore hidden/old conversation
-   nodes) and Gemini widget creation (survive body replacement), so the
-   in-page widget matches the hub top bar.
+   nodes), so the in-page widget matches the hub top bar.
 3. Measure memory with four real signed-in sites; if it is still too heavy,
    consider closing inactive webviews or a smaller per-site profile strategy.
 4. Add a per-site health check and a "refresh extension bundle" script.

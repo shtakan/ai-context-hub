@@ -64,6 +64,8 @@ const DIAG_SCRIPT: &str = r#"(function () {
       widget: !!w,
       widgetText: t ? String(t.textContent || '').trim() : '',
       widgetW: rect ? Math.round(rect.width) : 0,
+      desired: s.widgetDesired === true,
+      body: !!document.body,
       adapter: s.currentAdapter && s.currentAdapter.siteName ? s.currentAdapter.siteName : '',
       init: s.isInitialized === true,
       lastPct: typeof s.lastPercentage === 'number' ? s.lastPercentage : null,
