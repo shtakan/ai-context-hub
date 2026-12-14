@@ -27,6 +27,16 @@ candidate.
   Gemini chat (limit, badge zones and ring, widget toggle, Gemini plan, model
   override, reload/restart, other sites' keys); see
   `docs/USABILITY-SETTINGS-2026-12-14.md`.
+- Automatic updates (Windows/NSIS): the top bar has an update button (`⤓`) and
+  status chip. The hub checks the configured channel once shortly after startup
+  (silently) and on click; an available update is confirmed with a second click
+  (`Install vX?`), downloaded with progress, verified with the Tauri minisign
+  signature and signed version, then installed by the NSIS updater, which
+  restarts the app. Offline startup is unaffected. The updater is implemented
+  and verified locally on a local HTTP channel, but `tauri.conf.json` still has
+  a **dev/test pubkey** (private key deleted) and a placeholder HTTPS endpoint;
+  nothing is published. See
+  [docs/AUTO-UPDATE-2026-12-14.md](docs/AUTO-UPDATE-2026-12-14.md).
 - Gemini partial bases are marked in the top bar: `…` for a tiny base and
   `~12.0%` for a partial base. A hub-only loader flag forces the overlay
   fallback on short visible chats, so older turns load on the first entry.
@@ -76,16 +86,21 @@ candidate.
   restore, no per-tab mute.
 - The shared badge is an estimate from the existing extension widget; it is not
   a new tokenizer.
-- No updater, no code signing, no MSI, no capability hardening. Remote pages get
-  no Tauri IPC capability.
+- No published update channel, production signing key, Authenticode code
+  signing or MSI yet. Updating is Windows/NSIS-only and currently points at a
+  dev/test pubkey and a placeholder HTTPS endpoint; see
+  [docs/AUTO-UPDATE-2026-12-14.md](docs/AUTO-UPDATE-2026-12-14.md). Remote pages
+  get no Tauri IPC capability.
 - All four sites are wired and signed in. A session can expire or hit a fresh
   CAPTCHA / 2FA challenge; those must be completed manually.
-- Rust unit tests cover settings normalization and the apply script; there are
-  no end-to-end tests. This is still a UI/architecture spike.
+- Rust unit tests cover settings normalization, the apply script and updater
+  helpers/config (11 tests); there are no automated end-to-end tests. This is
+  still a UI/architecture spike.
 
 ## Run
 
-Requirements: Node.js 22+, Rust 1.85+, WebView2, Tauri CLI.
+Requirements: Node.js 22+, Rust 1.90+ (tauri-plugin-updater 2.14 needs 1.90),
+WebView2, Tauri CLI.
 
 ```bash
 npm install
@@ -137,11 +152,25 @@ model, token and limit metadata — never conversation text.
 After `refresh:bundle`, run `cargo build` in `src-tauri`: the bundle is
 embedded into the binary at compile time.
 
-Build a local binary (optional):
+Build the NSIS installer and updater artifacts (Windows):
 
-```bash
+```powershell
+$env:TAURI_SIGNING_PRIVATE_KEY = 'C:\secure\ai-context-hub.key'
+$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = '<key password>'
 npm run tauri:build
 ```
+
+`tauri.conf.json` has `bundle.active: true`, `targets: ["nsis"]` and
+`createUpdaterArtifacts: true`, so the build produces
+`src-tauri/target/release/bundle/nsis/AI Context Hub_<version>_x64-setup.exe`
+and its `.sig`. Without a signing key use `npm run tauri:build -- --no-sign`
+(not suitable for an update channel). The pubkey in the config is a **dev/test
+key** whose private key was deleted after testing, and the endpoint is a
+placeholder `https://updates.example.invalid/...`; replace both with the
+owner's production key and a real HTTPS channel before publishing.
+`node tools/make-latest-json.mjs` builds `latest.json` from the `.sig` file.
+Full guide and local test recipe:
+[docs/AUTO-UPDATE-2026-12-14.md](docs/AUTO-UPDATE-2026-12-14.md).
 
 ## How it works
 
@@ -160,6 +189,10 @@ Tauri window "hub"
 
 Tauri window "hubsettings" (on demand)
   └─ local ui/settings.html — model, limit, badge zones, widget, Gemini plan
+
+Updater (Rust: tauri-plugin-updater, local webviews only)
+  ├─ hub_check_update             → 15 s timeout, pending Update
+  └─ hub_download_install_update  → stream + minisign verify → NSIS installer
 ```
 
 - `tools/build-hub-bundle.mjs` concatenates the extension files into
@@ -179,7 +212,17 @@ Tauri window "hubsettings" (on demand)
 - Remote AI pages have **no Tauri command capability**. Only the local
   `hubbar` webview may listen to `hub-state`, via
   `src-tauri/capabilities/hub-bar.json`; the local `hubsettings` webview has its
-  own capability in `hub-settings.json`.
+  own capability in `hub-settings.json`. No `updater:*` permission is granted
+  to any webview.
+- Updating is implemented in Rust with `tauri-plugin-updater` 2.14.1:
+  `hub_check_update` checks the configured endpoint (15 s timeout) and
+  `hub_download_install_update` downloads, verifies the minisign signature and
+  signed version (`requireSignedVersion`), then launches the NSIS installer.
+  Both commands accept only `hubbar`/`hubsettings`; remote pages are rejected
+  by the ACL. Progress is emitted as `hub-update-progress` to the bar. The bar
+  checks once ~2.5 s after startup (silent on failure) and on click; installing
+  requires a second confirming click (`Install vX?`, auto-cancels after 10 s),
+  so no native dialog can be clipped by the 48 px bar.
 - `hub_save_settings` validates the payload, writes `settings.json` into the
   hub profile and evals a small script into every live site webview. The script
   writes the extension's `ai_cm_*` localStorage keys and calls a hub-only
@@ -272,6 +315,10 @@ This is intentional: see
   for a lazy start with ChatGPT home.
 - The DeepSeek login page shows an “unusual environment” warning inside
   WebView2. It can be dismissed and the password form works, but this may change.
+- Updating is Windows/NSIS-only. The endpoint in `tauri.conf.json` is a
+  placeholder and the pubkey belongs to a temporary dev/test key (private key
+  deleted); update checks fail gracefully until the owner replaces them and
+  publishes a channel. The installer is not Authenticode-signed.
 
 ## Next steps
 
@@ -294,5 +341,10 @@ This is intentional: see
    (`data-complete`). Partial bases are still marked `~`/`…`; see
    [docs/GEMINI-PARTIAL-BASE-2026-12-14.md](docs/GEMINI-PARTIAL-BASE-2026-12-14.md)
    and [docs/SELF-TEST-2026-12-14.md](docs/SELF-TEST-2026-12-14.md).
-4. The remaining daily-use blocker is an MSI/updater/signing story (stage B);
-   do not publish or start release work without a direct owner request.
+4. The updater is implemented and verified locally (stage B); see
+   [docs/AUTO-UPDATE-2026-12-14.md](docs/AUTO-UPDATE-2026-12-14.md) and
+   [docs/VERIFY-AUTO-UPDATE-2026-12-14.md](docs/VERIFY-AUTO-UPDATE-2026-12-14.md).
+   Remaining for a real release is owner-provided infrastructure: production
+   keypair, real HTTPS channel URL, optional Authenticode signing, and an
+   explicit release/publish command. Do not publish or start release work
+   without a direct owner request.
