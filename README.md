@@ -227,7 +227,9 @@ This is intentional: see
    [docs/SELF-TEST-2026-12-14.md](docs/SELF-TEST-2026-12-14.md). The subjective
    "is this more convenient than four browser tabs" question still needs one
    human tester; [docs/TESTER-GUIDE.md](docs/TESTER-GUIDE.md) has the checklist.
-2. Re-run the subjective convenience check now that the long ChatGPT chat
-   matches the browser; the previous run was interrupted by the 0.7% vs 100%
-   defect.
-3. Only then consider an MSI/updater/signing story - the spike stays a spike.
+2. The usability check (2026-12-14) picked hub over four browser tabs, but
+   daily use needs a local settings panel and app updates. See
+   [docs/USABILITY-2026-12-14.md](docs/USABILITY-2026-12-14.md).
+3. Settings panel first: model, limit/threshold, widget visibility, Gemini
+   plan; no API keys.
+4. Then an MSI/updater/signing story - only if the owner decides to productize.
