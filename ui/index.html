@@ -210,7 +210,7 @@
         });
 
         if (active) {
-          pctEl.textContent = active.pct || '—';
+          pctEl.textContent = active.loaded ? (active.pct || '—') : '…';
           pctEl.className = 'pct ' + (active.loaded ? zone(active.pct) : 'idle');
           labelEl.textContent = 'context';
         }

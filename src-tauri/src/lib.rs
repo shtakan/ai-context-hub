@@ -46,13 +46,21 @@ const BADGE_SCRIPT: &str = r#"(function () {
     if ((host.indexOf('chatgpt.com') !== -1 || host.indexOf('chat.openai.com') !== -1) && path === '/') {
       return '';
     }
+    var state = window.AiCmState || {};
+    var data = state.lastWidgetData || null;
+    var tokens = data && typeof data.tokenEstimate === 'number' ? data.tokenEstimate : 0;
+    var gemini = host.indexOf('gemini.google.com') !== -1;
+    if (gemini && tokens > 0 && tokens < 10000) {
+      return '…';
+    }
+    var partial = gemini && tokens >= 10000 && tokens < 30000;
     var el = document.querySelector('#ai-context-widget .ai-widget-text');
     var text = el ? String(el.textContent || '').trim() : '';
-    if (text && text !== '—') return text;
-    var state = window.AiCmState || {};
+    if (text && text !== '—' && !partial) return text;
     var pct = typeof state.lastPercentage === 'number' ? state.lastPercentage : null;
     if (pct === null || !isFinite(pct) || pct < 0) return '';
-    return (Math.round(pct * 10) / 10) + '%';
+    var value = (Math.round(pct * 10) / 10) + '%';
+    return partial ? '~' + value : value;
   } catch (e) {
     return '';
   }

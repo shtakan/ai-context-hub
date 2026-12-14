@@ -376,6 +376,12 @@
           // ним уже не видна — скроллить под ним можно, ожидание hide тут смысла не имеет.
           if (!hiddenEl && !D.aiCmScrollOverlay) {
             notHiddenWait++;
+            // Hub-only: for short, visible chats the hide threshold is never
+            // met and visible scroll is skipped. Force the overlay after a few
+            // waits so the normal fallback scroll can load older turns.
+            if (window.__aiCmHubAllowVisibleScroll === true && notHiddenWait >= 3) {
+              try { D.aiCmSetScrollOverlay(true, 'loader-visible-fallback'); } catch (eHubOv) { swallowSoft(eHubOv, 'gemini:loader-hub-overlay'); }
+            }
             // v1.16 (CLEAN-END-UNSCROLLABLE): hide так и не применился (msgs<порога при
             // коротком контейнере, скролл видимым запрещён), но тихая пагинация завершилась
             // ЧИСТО (quietEndedClean: серверный курсор исчерпан без ошибок-страниц) и база не

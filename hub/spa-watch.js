@@ -12,7 +12,13 @@
 (function () {
   'use strict';
   var host = String(location.hostname || '');
-  if (host.indexOf('chatgpt.com') === -1 && host.indexOf('chat.openai.com') === -1) return;
+  var isChatGpt = host.indexOf('chatgpt.com') !== -1 || host.indexOf('chat.openai.com') !== -1;
+  var isGemini = host.indexOf('gemini.google.com') !== -1;
+  if (!isChatGpt && !isGemini) return;
+  // Hub-only flag for the Gemini loader: short chats stay visible, so the
+  // loader's hide threshold is never met. Allow the overlay fallback.
+  if (isGemini) window.__aiCmHubAllowVisibleScroll = true;
+  if (!isChatGpt) return;
   if (window.__aiCmHubSpaWatch) return;
   window.__aiCmHubSpaWatch = true;
 
