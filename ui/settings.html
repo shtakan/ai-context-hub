@@ -26,13 +26,13 @@
     .page {
       max-width: 680px;
       margin: 0 auto;
-      padding: 22px 22px 18px;
+      padding: 14px 18px 10px;
     }
     .head {
       display: flex;
       align-items: center;
       gap: 11px;
-      margin-bottom: 18px;
+      margin-bottom: 10px;
     }
     .mark {
       display: grid;
@@ -56,19 +56,19 @@
       background: var(--panel);
       border: 1px solid var(--line);
       border-radius: 12px;
-      padding: 14px 16px;
-      margin-bottom: 12px;
+      padding: 9px 14px;
+      margin-bottom: 8px;
     }
     h2 {
-      margin: 0 0 6px;
+      margin: 0 0 3px;
       color: var(--muted);
       font-size: 11px;
       font-weight: 700;
       letter-spacing: .08em;
       text-transform: uppercase;
     }
-    .hint { margin: 7px 0 0; color: var(--muted); font-size: 12px; }
-    .rows { display: grid; gap: 8px; margin-top: 10px; }
+    .hint { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+    .rows { display: grid; gap: 8px; margin-top: 7px; }
     .row, .inline {
       display: grid;
       grid-template-columns: 120px minmax(0, 1fr);
@@ -76,7 +76,7 @@
       gap: 10px;
     }
     .row > span, .inline > span { color: var(--text); }
-    .zones { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+    .zones { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 7px; }
     .zones .inline { grid-template-columns: 1fr 86px; }
     select, input[type="number"] {
       width: 100%;
@@ -102,7 +102,7 @@
       display: flex;
       align-items: center;
       gap: 8px;
-      padding: 10px 0 6px;
+      padding: 6px 0 4px;
       background: linear-gradient(to top, var(--bg) 72%, transparent);
     }
     .status { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -114,7 +114,7 @@
     .primary { border: 1px solid #7c9cff; background: #7c9cff; color: #0b0d13; font-weight: 700; }
     .primary:hover { background: #93aeff; }
     button:disabled { opacity: .55; cursor: default; }
-    .privacy { margin: 8px 0 0; color: #6f7890; font-size: 11px; }
+    .privacy { margin: 4px 0 0; color: #6f7890; font-size: 11px; }
     @media (max-width: 560px) {
       .page { padding: 16px; }
       .row, .inline { grid-template-columns: 1fr; gap: 4px; }
@@ -135,17 +135,17 @@
 
     <section class="card">
       <h2>Model</h2>
-      <p class="hint">Auto detects the model per site. A manual value applies only to that site and changes its limit and token counting.</p>
+      <p class="hint">Auto detects the model per site. A manual choice applies only to that site and changes its token counting and limit; if both models share the same limit, the badge percentage stays the same.</p>
       <div class="rows" id="model-rows"></div>
     </section>
 
     <section class="card">
       <h2>Context limit</h2>
       <label class="inline" for="limit">
-        <span>Percent of the model window</span>
+        <span>Percent of the automatic limit</span>
         <input id="limit" type="number" min="1" max="100" step="1" inputmode="numeric" placeholder="Auto">
       </label>
-      <p class="hint">Empty = the full window. 90 makes 90% of the window show as 100% in the widget and the top bar.</p>
+      <p class="hint">Empty = the automatic limit (Gemini defaults to 128K; the Gemini plan can raise or lower it). 90 makes 90% of that limit show as 100% in the widget and the top bar.</p>
     </section>
 
     <section class="card">
@@ -160,7 +160,7 @@
           <input id="critical" type="number" min="2" max="100" step="1" inputmode="numeric">
         </label>
       </div>
-      <p class="hint">Green below warning, yellow below critical, red at or above critical. The same bounds paint the in-page ring. Critical must be at least 2 points higher.</p>
+      <p class="hint">Green below warning, yellow below critical, red at or above critical. The same bounds paint the top bar badge and the in-page ring. Critical must be at least 2 points higher.</p>
     </section>
 
     <section class="card">
@@ -185,7 +185,7 @@
           <option value="ultra">Ultra — 1M</option>
         </select>
       </label>
-      <p class="hint">Used when the account limit cannot be derived from the model window.</p>
+      <p class="hint">Sets the Gemini account limit used as the automatic limit: Free 32K, AI Plus 128K, AI Pro and Ultra 1M. Auto leaves the plan unknown and uses the default 128K threshold.</p>
     </section>
 
     <footer class="foot">
