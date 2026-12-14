@@ -37,9 +37,10 @@ candidate.
   out idle renderers.
 - ChatGPT SPA navigation retries the init observer after a route change, so a
   chat opened after the initial page load still initializes the badge.
-- Gemini validates the network base: if it has no `user` turns at all, the
-  content script replaces it with the DOM adapter before counting tokens. This
-  keeps the badge aligned with the browser extension on the same chat.
+- Gemini validates the network base: if it has no `user` turns at all, or claims
+  the same message count as the DOM but more than 1.5× the text, the content
+  script replaces it with the DOM adapter before counting tokens. This keeps the
+  badge aligned with the browser extension on the same chat.
 - Verified on 2026-12-13/14: typed text survived switching ChatGPT → DeepSeek →
   ChatGPT; ChatGPT chat-to-chat reset went `0.9% → — → новое значение`;
   a new ChatGPT chat stayed `—` instead of inheriting the previous chat; a
@@ -203,7 +204,10 @@ Tauri window "hub"
 
 ## Next steps
 
-1. Run the 5–10 user spike with [docs/TESTER-GUIDE.md](docs/TESTER-GUIDE.md):
-   is this more convenient than four browser tabs?
-2. Collect per-site health output and fix the remaining rough edges.
+1. Functional E2E is covered by
+   [docs/SELF-TEST-2026-12-14.md](docs/SELF-TEST-2026-12-14.md). The subjective
+   "is this more convenient than four browser tabs" question still needs one
+   human tester; [docs/TESTER-GUIDE.md](docs/TESTER-GUIDE.md) has the checklist.
+2. Fix the remaining rough edges: Claude's `isInitialized=false`, first-render
+   ChatGPT widget delay, raw token difference vs BYOK exact count.
 3. Only then consider an MSI/updater/signing story - the spike stays a spike.
