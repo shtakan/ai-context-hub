@@ -20,7 +20,10 @@ candidate.
   profile: a per-site model override, the context limit (% of the model
   window), badge warning/critical zones, in-page widget visibility and the
   Gemini plan. It contains no API keys. Live webviews are updated without a
-  reload; lazy tabs receive the settings on their first load.
+  reload; lazy tabs receive the settings on their first load. Re-verified
+  2026-12-14 on four local stub origins without logins: save/restart
+  persistence, live update, badge zones and the widget toggle; see
+  `docs/VERIFY-SETTINGS-2026-12-14.md`.
 - Gemini partial bases are marked in the top bar: `…` for a tiny base and
   `~12.0%` for a partial base. A hub-only loader flag forces the overlay
   fallback on short visible chats, so older turns load on the first entry.
