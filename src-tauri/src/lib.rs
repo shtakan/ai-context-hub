@@ -8,10 +8,11 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use semver::Version;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use tauri::webview::{NewWindowFeatures, NewWindowResponse, PageLoadEvent};
@@ -19,6 +20,7 @@ use tauri::{
     AppHandle, Emitter, EventTarget, LogicalPosition, LogicalSize, Manager, PhysicalSize, Url,
     WebviewBuilder, WebviewUrl, WebviewWindowBuilder, Window, WindowBuilder, WindowEvent,
 };
+use tauri_plugin_updater::{Update, UpdaterExt};
 
 const APP_NAME: &str = "AI Context Hub";
 const PROFILE_DIR: &str = "AI-Context-Hub";
@@ -29,6 +31,9 @@ const SETTINGS_FILE: &str = "settings.json";
 const BAR_HEIGHT: f64 = 48.0;
 const DEFAULT_WARN_PCT: u16 = 50;
 const DEFAULT_CRITICAL_PCT: u16 = 80;
+const UPDATE_CHECK_TIMEOUT: Duration = Duration::from_secs(15);
+const UPDATE_DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(120);
+const UPDATE_PROGRESS_STEP: u64 = 128 * 1024;
 const GEMINI_PLANS: &[&str] = &["auto", "free", "ai-plus", "ai-pro", "ultra"];
 const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
     (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36";
@@ -780,6 +785,244 @@ fn open_settings_window(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Pending update from the last successful check. `tauri-plugin-updater`
+/// performs the network request and signature verification; the hub keeps the
+/// checked `Update` so the local bar can download/install after confirmation.
+#[derive(Default)]
+struct UpdateState {
+    pending: Mutex<Option<Update>>,
+    installing: AtomicBool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateCheckView {
+    current_version: String,
+    available: bool,
+    version: Option<String>,
+    notes: Option<String>,
+    published_at: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateInstallView {
+    version: String,
+    bytes: u64,
+    signature_verified: bool,
+    installed: bool,
+    dry_run: bool,
+}
+
+fn is_newer_version(current: &str, candidate: &str) -> Result<bool, String> {
+    let current_version = Version::parse(current)
+        .map_err(|error| format!("invalid current version '{current}': {error}"))?;
+    let candidate_version = Version::parse(candidate)
+        .map_err(|error| format!("invalid update version '{candidate}': {error}"))?;
+    Ok(candidate_version > current_version)
+}
+
+fn progress_percent(downloaded: u64, total: Option<u64>) -> Option<u8> {
+    let total = total.filter(|total| *total > 0)?;
+    Some((downloaded.saturating_mul(100) / total).min(100) as u8)
+}
+
+fn update_progress_payload(downloaded: u64, total: Option<u64>) -> Value {
+    json!({
+        "downloaded": downloaded,
+        "total": total,
+        "percent": progress_percent(downloaded, total),
+    })
+}
+
+fn update_caller_allowed(label: &str) -> bool {
+    matches!(label, BAR_LABEL | SETTINGS_LABEL)
+}
+
+/// The updater commands are registered in the app invoke handler; in addition
+/// to Tauri's capability check, only the local bar/settings webviews may call
+/// them. Remote AI pages must never trigger a download or installer.
+fn ensure_local_update_caller(webview: &tauri::Webview) -> Result<(), String> {
+    let label = webview.label();
+    if update_caller_allowed(label) {
+        Ok(())
+    } else {
+        Err(format!(
+            "update commands are only available to local hub windows, not '{label}'"
+        ))
+    }
+}
+
+async fn check_for_update(app: &AppHandle) -> Result<UpdateCheckView, String> {
+    let current_version = app.package_info().version.to_string();
+    let updater = app
+        .updater_builder()
+        .timeout(UPDATE_CHECK_TIMEOUT)
+        .build()
+        .map_err(|error| format!("update check failed: {error}"))?;
+    let update = updater
+        .check()
+        .await
+        .map_err(|error| format!("update check failed: {error}"))?;
+    let state = app.state::<UpdateState>();
+    let up_to_date = UpdateCheckView {
+        current_version: current_version.clone(),
+        available: false,
+        version: None,
+        notes: None,
+        published_at: None,
+    };
+    let Some(update) = update else {
+        *state
+            .pending
+            .lock()
+            .map_err(|_| "update state poisoned".to_string())? = None;
+        return Ok(up_to_date);
+    };
+    if !is_newer_version(&current_version, &update.version)? {
+        *state
+            .pending
+            .lock()
+            .map_err(|_| "update state poisoned".to_string())? = None;
+        return Ok(up_to_date);
+    }
+    let published_at = update
+        .raw_json
+        .get("pub_date")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let view = UpdateCheckView {
+        current_version,
+        available: true,
+        version: Some(update.version.clone()),
+        notes: update.body.clone(),
+        published_at,
+    };
+    *state
+        .pending
+        .lock()
+        .map_err(|_| "update state poisoned".to_string())? = Some(update);
+    Ok(view)
+}
+
+async fn download_and_install_update(
+    app: &AppHandle,
+    dry_run: bool,
+) -> Result<UpdateInstallView, String> {
+    let state = app.state::<UpdateState>();
+    let mut update = {
+        let pending = state
+            .pending
+            .lock()
+            .map_err(|_| "update state poisoned".to_string())?;
+        pending
+            .clone()
+            .ok_or_else(|| "no update available; run the update check first".to_string())?
+    };
+    if state.installing.swap(true, Ordering::SeqCst) {
+        return Err("an update is already being downloaded or installed".to_string());
+    }
+    update.timeout = Some(UPDATE_DOWNLOAD_TIMEOUT);
+    let version = update.version.clone();
+    let app_for_progress = app.clone();
+    let mut downloaded: u64 = 0;
+    let mut last_emitted = 0u64;
+    let mut last_emitted_at = Instant::now() - Duration::from_secs(1);
+    let result = update
+        .download(
+            move |chunk_len, total| {
+                downloaded = downloaded.saturating_add(chunk_len as u64);
+                let now = Instant::now();
+                if downloaded.saturating_sub(last_emitted) >= UPDATE_PROGRESS_STEP
+                    || now.duration_since(last_emitted_at) >= Duration::from_millis(120)
+                {
+                    last_emitted = downloaded;
+                    last_emitted_at = now;
+                    let _ = app_for_progress.emit_to(
+                        EventTarget::webview(BAR_LABEL),
+                        "hub-update-progress",
+                        update_progress_payload(downloaded, total),
+                    );
+                }
+            },
+            || {},
+        )
+        .await
+        .map_err(|error| format!("update download failed: {error}"));
+    let outcome = match result {
+        Ok(bytes) => {
+            let byte_count = bytes.len() as u64;
+            let _ = app.emit_to(
+                EventTarget::webview(BAR_LABEL),
+                "hub-update-progress",
+                json!({
+                    "phase": "installing",
+                    "version": version,
+                    "downloaded": byte_count,
+                    "total": byte_count,
+                    "percent": 100,
+                }),
+            );
+            if dry_run {
+                Ok(UpdateInstallView {
+                    version,
+                    bytes: byte_count,
+                    signature_verified: true,
+                    installed: false,
+                    dry_run: true,
+                })
+            } else {
+                // `download` already verified the signature; `install` verifies
+                // it again, extracts the NSIS installer and launches it. On
+                // Windows `install` exits this process right after launching.
+                update
+                    .install(&bytes)
+                    .map_err(|error| format!("update install failed: {error}"))?;
+                Ok(UpdateInstallView {
+                    version,
+                    bytes: byte_count,
+                    signature_verified: true,
+                    installed: true,
+                    dry_run: false,
+                })
+            }
+        }
+        Err(error) => Err(error),
+    };
+    state.installing.store(false, Ordering::SeqCst);
+    if outcome.is_ok() && !dry_run {
+        if let Ok(mut pending) = state.pending.lock() {
+            *pending = None;
+        }
+    }
+    outcome
+}
+
+#[tauri::command]
+async fn hub_check_update(
+    app: AppHandle,
+    webview: tauri::Webview,
+) -> Result<UpdateCheckView, String> {
+    ensure_local_update_caller(&webview)?;
+    let result = check_for_update(&app).await;
+    if result.is_err() {
+        if let Ok(mut pending) = app.state::<UpdateState>().pending.lock() {
+            *pending = None;
+        }
+    }
+    result
+}
+
+#[tauri::command]
+async fn hub_download_install_update(
+    app: AppHandle,
+    webview: tauri::Webview,
+    dry_run: Option<bool>,
+) -> Result<UpdateInstallView, String> {
+    ensure_local_update_caller(&webview)?;
+    download_and_install_update(&app, dry_run.unwrap_or(false)).await
+}
+
 #[tauri::command]
 fn hub_get_state(app: AppHandle) -> HubView {
     hub_view(&app)
@@ -893,7 +1136,9 @@ async fn hub_reload(app: AppHandle) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(HubState::new())
+        .manage(UpdateState::default())
         .invoke_handler(tauri::generate_handler![
             hub_get_state,
             hub_switch,
@@ -901,7 +1146,9 @@ pub fn run() {
             hub_get_settings,
             hub_save_settings,
             hub_open_settings,
-            hub_close_settings
+            hub_close_settings,
+            hub_check_update,
+            hub_download_install_update
         ])
         .setup(|app| {
             let settings = load_settings(app.handle());
@@ -1021,5 +1268,109 @@ mod tests {
         assert_eq!(back.warn_pct, settings.warn_pct);
         assert_eq!(back.critical_pct, settings.critical_pct);
         assert_eq!(back.models.len(), settings.models.len());
+    }
+
+    const MAIN_CONFIG: &str = include_str!("../tauri.conf.json");
+    const TEST_OVERLAY_CONFIG: &str = include_str!("../tauri.updater-test.conf.json");
+
+    #[test]
+    fn update_version_comparison_uses_semver() {
+        assert_eq!(is_newer_version("0.1.0", "0.1.1"), Ok(true));
+        assert_eq!(is_newer_version("0.1.0", "0.1.0"), Ok(false));
+        assert_eq!(is_newer_version("0.1.1", "0.1.0"), Ok(false));
+        assert_eq!(is_newer_version("0.1.0", "0.2.0"), Ok(true));
+        assert_eq!(is_newer_version("1.0.0", "1.0.0-rc.1"), Ok(false));
+        assert_eq!(is_newer_version("1.0.0-rc.1", "1.0.0"), Ok(true));
+        assert!(is_newer_version("0.1.0", "not-a-version").is_err());
+        assert!(is_newer_version("bad", "0.1.1").is_err());
+    }
+
+    #[test]
+    fn update_progress_percent_is_clamped() {
+        assert_eq!(progress_percent(0, Some(1000)), Some(0));
+        assert_eq!(progress_percent(500, Some(1000)), Some(50));
+        assert_eq!(progress_percent(1500, Some(1000)), Some(100));
+        assert_eq!(progress_percent(10, Some(0)), None);
+        assert_eq!(progress_percent(10, None), None);
+        let payload = update_progress_payload(256, Some(1024));
+        assert_eq!(payload["downloaded"], 256);
+        assert_eq!(payload["total"], 1024);
+        assert_eq!(payload["percent"], 25);
+    }
+
+    #[test]
+    fn only_local_windows_may_use_update_commands() {
+        assert!(update_caller_allowed("hubbar"));
+        assert!(update_caller_allowed("hubsettings"));
+        assert!(!update_caller_allowed("site-chatgpt"));
+        assert!(!update_caller_allowed("site-claude"));
+        assert!(!update_caller_allowed("site-gemini"));
+        assert!(!update_caller_allowed("site-deepseek"));
+        assert!(!update_caller_allowed("popup-1"));
+    }
+
+    #[test]
+    fn main_config_builds_nsis_with_safe_updater_channel() {
+        let config: Value = serde_json::from_str(MAIN_CONFIG).expect("valid main config");
+        assert_eq!(config["version"], "0.1.0");
+        assert_eq!(config["bundle"]["active"], true);
+        assert_eq!(config["bundle"]["targets"], json!(["nsis"]));
+        assert_eq!(config["bundle"]["createUpdaterArtifacts"], true);
+        assert_eq!(
+            config["bundle"]["windows"]["nsis"]["installMode"],
+            "currentUser"
+        );
+
+        let updater = &config["plugins"]["updater"];
+        let pubkey = updater["pubkey"].as_str().expect("updater pubkey");
+        assert!(!pubkey.is_empty());
+        assert!(pubkey
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '+' | '/' | '=')));
+        let endpoints = updater["endpoints"].as_array().expect("updater endpoints");
+        assert!(!endpoints.is_empty());
+        for endpoint in endpoints {
+            let url = endpoint.as_str().expect("endpoint string");
+            assert!(
+                url.starts_with("https://"),
+                "main endpoint must use https: {url}"
+            );
+        }
+        assert_eq!(updater["requireSignedVersion"], true);
+        assert!(updater.get("dangerousInsecureTransportProtocol").is_none());
+        assert!(updater.get("dangerousAcceptInvalidCerts").is_none());
+        assert!(updater.get("dangerousAcceptInvalidHostnames").is_none());
+        assert!(!MAIN_CONFIG.contains("dangerousInsecureTransportProtocol"));
+        assert!(!MAIN_CONFIG.contains("127.0.0.1"));
+        assert!(!MAIN_CONFIG.contains("http://"));
+    }
+
+    #[test]
+    fn test_overlay_is_local_http_only_and_uses_the_same_dev_key() {
+        let overlay: Value = serde_json::from_str(TEST_OVERLAY_CONFIG).expect("valid test overlay");
+        let updater = &overlay["plugins"]["updater"];
+        let endpoints = updater["endpoints"].as_array().expect("overlay endpoints");
+        assert!(!endpoints.is_empty());
+        for endpoint in endpoints {
+            let url = endpoint.as_str().expect("endpoint string");
+            assert!(
+                url.starts_with("http://127.0.0.1:"),
+                "test overlay endpoint must be local http: {url}"
+            );
+        }
+        assert_eq!(updater["dangerousInsecureTransportProtocol"], true);
+        assert_eq!(updater["requireSignedVersion"], true);
+        assert_eq!(updater["windows"]["installerArgs"][0], "/NS");
+        assert_eq!(
+            updater["windows"]["installerArgs"][1],
+            "/D=C:\\Temp\\hub-updater-install-test"
+        );
+        assert!(overlay.get("version").is_none());
+
+        let main: Value = serde_json::from_str(MAIN_CONFIG).expect("valid main config");
+        assert_eq!(
+            updater["pubkey"], main["plugins"]["updater"]["pubkey"],
+            "test overlay must trust the same key as the main config"
+        );
     }
 }

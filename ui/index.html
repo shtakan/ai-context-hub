@@ -110,7 +110,30 @@
     .icon:hover { background: #1a1f2e; color: var(--text); }
     .icon.spin { animation: spin .6s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
+    .update-chip {
+      height: 28px;
+      max-width: 190px;
+      padding: 0 10px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--panel);
+      color: var(--muted);
+      font-size: 11px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .update-chip:hover { background: #1a1f2e; color: var(--text); }
+    .update-chip.available { border-color: #7c9cff; background: #18223a; color: var(--text); }
+    .update-chip.confirm { border-color: var(--ok); background: #10241f; color: var(--ok); font-weight: 700; }
+    .update-chip.ok { color: var(--ok); }
+    .update-chip.error { border-color: #5a2a33; color: var(--danger); }
+    .update-chip[hidden] { display: none; }
+    .icon:disabled, .update-chip:disabled { opacity: .55; cursor: default; }
     .status { color: var(--muted); font-size: 11px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    @media (max-width: 1000px) {
+      .update-chip { max-width: 150px; }
+    }
     @media (max-width: 720px) {
       .brand span:last-child { display: none; }
       .tab { padding: 0 7px; }
@@ -128,6 +151,8 @@
       <span class="pct" id="pct">—</span>
       <span class="label" id="site-label">context</span>
     </div>
+    <button class="update-chip" id="update-status" type="button" hidden></button>
+    <button class="icon" id="update" type="button" title="Check for updates" aria-label="Check for updates">⤓</button>
     <button class="icon" id="settings" type="button" title="Settings" aria-label="Settings">⚙</button>
     <button class="icon" id="reload" type="button" title="Reload active tab" aria-label="Reload active tab">⟳</button>
   </div>
@@ -142,8 +167,13 @@
       var statusEl = document.getElementById('status');
       var reloadEl = document.getElementById('reload');
       var settingsEl = document.getElementById('settings');
+      var updateEl = document.getElementById('update');
+      var updateChipEl = document.getElementById('update-status');
       var state = { active: '', sites: [], warnPct: 50, criticalPct: 80 };
       var tabNodes = {};
+      var updateState = { phase: 'idle', version: '', notes: '', error: '', percent: null, downloaded: 0, total: null };
+      var installArmTimer = 0;
+      var UPDATE_ARM_MS = 10000;
 
       function pctValue(text) {
         var match = String(text || '').replace(',', '.').match(/(\d+(?:\.\d+)?)\s*%/);
@@ -216,6 +246,169 @@
         }
       }
 
+      function megabytes(bytes) {
+        return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+      }
+
+      function updatePhaseBusy() {
+        return updateState.phase === 'checking' ||
+          updateState.phase === 'downloading' ||
+          updateState.phase === 'installing';
+      }
+
+      function clearInstallArm() {
+        if (installArmTimer) {
+          window.clearTimeout(installArmTimer);
+          installArmTimer = 0;
+        }
+        if (updateState.phase === 'confirm') updateState.phase = 'available';
+      }
+
+      function renderUpdate() {
+        var phase = updateState.phase;
+        var busy = updatePhaseBusy();
+        var chipText = '';
+        var chipClass = 'update-chip';
+        var chipTitle = '';
+        var buttonTitle = 'Check for updates';
+        var spinning = false;
+
+        if (phase === 'checking') {
+          chipText = 'Checking…';
+          spinning = true;
+        } else if (phase === 'available') {
+          chipText = 'Update v' + updateState.version;
+          chipClass += ' available';
+          chipTitle = 'Click to install update v' + updateState.version;
+          buttonTitle = chipTitle;
+        } else if (phase === 'confirm') {
+          chipText = 'Install v' + updateState.version + '?';
+          chipClass += ' confirm';
+          chipTitle = 'Click again to install and restart';
+          buttonTitle = 'Confirm installing update v' + updateState.version;
+        } else if (phase === 'uptodate') {
+          chipText = 'Up to date';
+          chipClass += ' ok';
+          chipTitle = 'AI Context Hub is up to date';
+        } else if (phase === 'downloading') {
+          var pct = typeof updateState.percent === 'number' ? updateState.percent : null;
+          chipText = pct === null
+            ? 'Downloading… ' + megabytes(updateState.downloaded)
+            : 'Downloading… ' + pct + '%';
+          chipClass += ' available';
+          chipTitle = 'Downloading update v' + updateState.version;
+          buttonTitle = chipTitle;
+          spinning = true;
+        } else if (phase === 'installing') {
+          chipText = 'Installing v' + updateState.version + '…';
+          chipClass += ' available';
+          chipTitle = 'Installing update v' + updateState.version;
+          buttonTitle = chipTitle;
+          spinning = true;
+        } else if (phase === 'installed') {
+          chipText = 'Restart to finish';
+          chipClass += ' ok';
+          chipTitle = 'Update v' + updateState.version + ' installed';
+        } else if (phase === 'error') {
+          chipText = 'Update failed';
+          chipClass += ' error';
+          chipTitle = updateState.error;
+          buttonTitle = 'Check for updates — ' + updateState.error;
+        }
+
+        updateChipEl.hidden = !chipText;
+        updateChipEl.textContent = chipText;
+        updateChipEl.className = chipClass;
+        updateChipEl.title = chipTitle;
+        updateChipEl.disabled = busy;
+        updateEl.disabled = busy;
+        updateEl.classList.toggle('spin', spinning);
+        updateEl.title = buttonTitle;
+        updateEl.setAttribute('aria-label', buttonTitle);
+      }
+
+      function runUpdateCheck(auto) {
+        if (updatePhaseBusy() || updateState.phase === 'confirm') return;
+        if (!tauri || !tauri.core) {
+          updateState.phase = 'error';
+          updateState.error = 'Tauri API is unavailable';
+          renderUpdate();
+          return;
+        }
+        updateState.phase = 'checking';
+        updateState.version = '';
+        updateState.notes = '';
+        updateState.error = '';
+        updateState.percent = null;
+        renderUpdate();
+        invoke('hub_check_update').then(function (result) {
+          if (result && result.available) {
+            updateState.phase = 'available';
+            updateState.version = String(result.version || '');
+            updateState.notes = String(result.notes || '');
+          } else if (auto) {
+            updateState.phase = 'idle';
+          } else {
+            updateState.phase = 'uptodate';
+          }
+          updateState.error = '';
+          renderUpdate();
+        }).catch(function (error) {
+          var message = String((error && error.message) || error || 'unknown error');
+          if (auto) {
+            updateState.phase = 'idle';
+            updateState.error = message;
+            console.warn('[update] automatic check failed: ' + message);
+          } else {
+            updateState.phase = 'error';
+            updateState.error = message;
+          }
+          renderUpdate();
+        });
+      }
+
+      function startInstall() {
+        if (updateState.phase !== 'confirm') return;
+        clearInstallArm();
+        updateState.phase = 'downloading';
+        updateState.percent = 0;
+        updateState.downloaded = 0;
+        updateState.total = null;
+        renderUpdate();
+        invoke('hub_download_install_update').then(function (result) {
+          // On Windows the app exits while the installer launches; this branch
+          // is reached only if the platform returns after installing.
+          updateState.phase = (result && result.installed) ? 'installed' : 'available';
+          if (result && result.installed) updateState.version = String(result.version || '');
+          renderUpdate();
+        }).catch(function (error) {
+          updateState.phase = 'error';
+          updateState.error = String((error && error.message) || error || 'unknown error');
+          renderUpdate();
+        });
+      }
+
+      function onUpdateAction() {
+        if (updatePhaseBusy()) return;
+        if (updateState.phase === 'confirm') {
+          startInstall();
+          return;
+        }
+        if (updateState.phase === 'available') {
+          updateState.phase = 'confirm';
+          renderUpdate();
+          installArmTimer = window.setTimeout(function () {
+            installArmTimer = 0;
+            if (updateState.phase === 'confirm') {
+              updateState.phase = 'available';
+              renderUpdate();
+            }
+          }, UPDATE_ARM_MS);
+          return;
+        }
+        runUpdateCheck(false);
+      }
+
       function invoke(command, args) {
         if (!tauri || !tauri.core) {
           return Promise.reject(new Error('Tauri API is unavailable'));
@@ -238,6 +431,10 @@
           });
       });
 
+      updateEl.addEventListener('click', onUpdateAction);
+      updateChipEl.addEventListener('click', onUpdateAction);
+      renderUpdate();
+
       async function start() {
         if (!tauri || !tauri.event) {
           setStatus('Tauri API is unavailable');
@@ -247,12 +444,29 @@
           state = event.payload || state;
           render();
         });
+        await tauri.event.listen('hub-update-progress', function (event) {
+          var payload = event.payload || {};
+          if (updateState.phase !== 'downloading') return;
+          if (payload.phase === 'installing') {
+            updateState.phase = 'installing';
+            updateState.percent = 100;
+            renderUpdate();
+            return;
+          }
+          if (typeof payload.downloaded === 'number') updateState.downloaded = payload.downloaded;
+          updateState.total = typeof payload.total === 'number' ? payload.total : null;
+          updateState.percent = typeof payload.percent === 'number' ? payload.percent : null;
+          renderUpdate();
+        });
         try {
           state = await invoke('hub_get_state');
           render();
         } catch (error) {
           setStatus(String(error));
         }
+        window.setTimeout(function () {
+          if (updateState.phase === 'idle') runUpdateCheck(true);
+        }, 2500);
       }
 
       start().catch(function (error) {

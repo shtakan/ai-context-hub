@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Spike: one Tauri window with tabs for four AI chat sites"
 authors = ["shtakan"]
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.90"
 
 [lib]
 name = "ai_context_hub_lib"
@@ -14,9 +14,11 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "=2.7.6", features = [] }
 
 [dependencies]
+semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "=2.12.7", features = ["unstable"] }
+tauri-plugin-updater = "=2.14.1"
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "=0.39.1"

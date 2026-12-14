@@ -15,12 +15,28 @@
     }
   },
   "bundle": {
-    "active": false,
+    "active": true,
+    "targets": ["nsis"],
+    "createUpdaterArtifacts": true,
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.ico"
-    ]
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEYyQTMxNUI2Qjc5NzVCMEYKUldRUFc1ZTN0aFdqOHFyS3BWNVljTVZlNEVObmNndFJObGM2SGhjajRxQmJ5TFRGNSs5TWNvMlgK",
+      "endpoints": [
+        "https://updates.example.invalid/ai-context-hub/latest.json"
+      ],
+      "requireSignedVersion": true
+    }
   }
 }
