@@ -83,14 +83,35 @@
   `__aiCmHubAllowVisibleScroll` в загрузчике сохранён. `npm run check`,
   `models:check`, `health`, `cargo test --lib` — OK.
 - **Живой прогон** (debug hub, копия login-профиля, без чтения текста):
-  длинный чат `198…`, пол `60 / 431 586`; пагинация дошла до `60 / 431 586`,
-  `early-stop reason=clean-end-unscrollable`, `oracle=clean-end-stable`,
-  затем состояние упало до `20 / 13 424` с `baseComplete=true` — бейдж
-  **5.0 %** против веб-38.8 %. Вердикт не сработал: count базы равен count
-  пола. Блокер этого чата — раздутая база (≈7.2K символов на ход против
-  ≈1.4K в вебе) и откат после `vf5`/restore, а не противоречие count.
-- Следующий шаг: валидация плотности/дублей базы и расследование отката
-  после `vf5`; ослаблять `base-complete-stall`/stall-guard по-прежнему нельзя.
+  длинный чат `198…`. Первый прогон floor-repair: пол `60 / 431 586`;
+  пагинация дошла до `60 / 431 586`, `early-stop reason=clean-end-unscrollable`,
+  `oracle=clean-end-stable`, затем состояние упало до `20 / 13 424` с
+  `baseComplete=true` — бейдж **5.0 %** против веб-38.8 %. Вердикт не сработал:
+  count базы равен count пола.
+- **Корень найден** (см. ниже, parser preserve): база была assistant-only из-за
+  затёртого парсера, а не из-за пола. После фикса floor-repair сработал:
+  `60 / 431 586` → `80 / 81 731` → `120 / 123 068`.
+
+## Parser preserve (2026-12-14)
+
+- Расширение, коммит `7796417`: `core/content.ts` больше не затирает полный
+  MAIN-парсер `GeminiBatchexecuteParser` двухполевой заглушкой. Выбор —
+  `utils/gemini-parser-api.ts::pickGeminiParserApi`: в ISOLATED-мире
+  расширения остаётся stub, в single-world hub сохраняется полный API.
+  ADR: `ai-context-monitor-clean/docs/decisions/2026-12-14-gemini-hub-parser-preserve.md`.
+- **Что было:** `content.js` выполнялся после `utils/gemini-batchexecute-parser.js`
+  в одном MAIN-мире и оставлял только `PARSER_VERSION`/`sanitizeGeminiText`.
+  `gemini-ingest` не находил `splitTurnMessages` → fallback `collectContent` →
+  60 assistant-only сообщений / 431 586 символов, без user-ходов. Content
+  подменял базу DOM (20 ходов), но `baseComplete=true` от сети оставался —
+  отсюда 5.0 % и откат после `vf5`.
+- **После фикса:** база **120 / 122 908**, роли **60 user + 60 assistant**,
+  badge **29.9 %** (верхняя панель `29.9%`/`ok`), floor `120 / 123 068`.
+  Reload — `done reason=data-complete`, `pendingCursor=0`, те же 120/123K;
+  откат после `vf5` не воспроизводится. `content.js` 405 048 / 412 000 B,
+  Jest 355 / 5 287 / 7 skipped.
+- Остаток: 29.9 % против веб-38.8 %. Текст 123K против 142K и разная плотность
+  токенов; exact/BYOK не проверен. Это отдельный вопрос, не роли и не пол.
 
 ## Остаётся
 
