@@ -276,7 +276,9 @@ This is intentional: see
 2. The usability check (2026-12-14) picked hub over four browser tabs. The local
    settings panel is now implemented; see
    [docs/SETTINGS-2026-12-14.md](docs/SETTINGS-2026-12-14.md) and
-   [docs/USABILITY-2026-12-14.md](docs/USABILITY-2026-12-14.md).
+   [docs/USABILITY-2026-12-14.md](docs/USABILITY-2026-12-14.md). The repeated
+   settings check is partial (steps 3–8 paused); see
+   [docs/USABILITY-SETTINGS-2026-12-14.md](docs/USABILITY-SETTINGS-2026-12-14.md).
 3. A long Gemini chat can still show a partial `~` badge (12–15.7% on the
    2026-12-14 chat vs 38.8% in the browser); full history is not guaranteed on
    the first entry. See
