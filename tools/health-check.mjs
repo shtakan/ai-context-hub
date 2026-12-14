@@ -112,6 +112,8 @@ const STATE_EXPR = `(function () {
     baseSeen: s.baseSeen === true,
     model: s.lastResolvedModelId || '',
     tokens: d ? d.tokenEstimate : null,
+    tokensSrc: s.lastTokensSnapshot ? String(s.lastTokensSnapshot.src || '') : '',
+    tokenSource: (s.lastTokensSnapshot && s.lastTokensSnapshot.src === 'server') ? 'exact' : 'heuristic',
     limit: d ? d.displayLimit : null,
     warnings: d && Array.isArray(d.limitWarnings) ? d.limitWarnings : []
   };
@@ -147,7 +149,10 @@ async function checkLive() {
         'init=' + (state.init ? 'yes' : 'no'),
         'model=' + (state.model || '-')
       ];
-      if (state.tokens !== null) bits.push('tokens=' + state.tokens);
+      if (state.tokens !== null) {
+        bits.push('tokens=' + state.tokens +
+          ' (src=' + (state.tokensSrc || '-') + ', ' + state.tokenSource + ')');
+      }
       if (state.limit !== null) bits.push('limit=' + state.limit);
       if (state.warnings.length) bits.push('warnings=' + state.warnings.join(','));
       if (!state.init && state.path && state.path !== '/' && state.path !== '/app' && state.path !== '/new') {

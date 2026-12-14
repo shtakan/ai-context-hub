@@ -162,6 +162,18 @@ Tauri window "hub"
   flags, no conversation text) to `AI_CM_HUB_DIAG_FILE`, default
   `%TEMP%\ai-context-hub-diag.jsonl`.
 
+## Token counting
+
+The hub uses the extension's calibrated `Tokenizer v3` heuristic and does
+**not** read or store a Gemini API key. Exact token counts are a browser-side
+BYOK option; without the same key the hub cannot reproduce them. Badge
+percentages usually match after rounding, while raw token numbers may differ
+(`98` heuristic vs `186` exact on the 2026-12-14 verification chat).
+
+This is intentional: see
+[docs/decisions/2026-12-14-gemini-heuristic-tokens.md](docs/decisions/2026-12-14-gemini-heuristic-tokens.md).
+`npm run health:live` labels the source (`heuristic` or `exact`).
+
 ## Known issues
 
 - The top bar is a separate webview. If a site opens a full-screen modal, it can
@@ -183,9 +195,10 @@ Tauri window "hub"
   and does not use the legacy sidebar fallback on `/`. A real chat reports its
   percentage; an empty new chat stays `—`.
 - Raw token numbers can differ from a browser profile with BYOK exact token
-  counting: the hub uses the calibrated heuristic unless a Gemini API key is
-  configured. Rounded percentages usually match (`0.1%` vs `0.1%` on the
-  verification chat); long Cyrillic chats may still diverge.
+  counting: the hub intentionally uses the calibrated heuristic and does not
+  store a Gemini API key (see the token-counting decision above). Rounded
+  percentages usually match (`0.1%` vs `0.1%` on the verification chat); long
+  Cyrillic chats may still diverge.
 - Memory is significant. Measured on 2026-12-14 with the signed-in profile and
   four real chats (ChatGPT active, Claude/Gemini/DeepSeek inactive), WebView2
   158.0.4370.61:
