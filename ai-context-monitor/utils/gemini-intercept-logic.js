@@ -144,6 +144,19 @@
   function shouldSaveFloor(baseComplete, reachedStart) {
     return !!(baseComplete && reachedStart);
   }
+  function floorContradictionVerdict(floor, state) {
+    var f = floor || null;
+    var s = state || {};
+    var floorCount = f && typeof f.count === "number" && f.count > 0 ? f.count : 0;
+    var floorLen = f && typeof f.effectiveLen === "number" && f.effectiveLen > 0 ? f.effectiveLen : 0;
+    var baseCount = typeof s.baseCount === "number" && s.baseCount > 0 ? s.baseCount : 0;
+    var baseLen = typeof s.baseLen === "number" && s.baseLen > 0 ? s.baseLen : 0;
+    if (!floorCount || !floorLen) return { contradicted: false, reason: "no-floor" };
+    if (!baseCount || !baseLen) return { contradicted: false, reason: "no-base" };
+    if (baseCount <= floorCount) return { contradicted: false, reason: "base-not-larger" };
+    if (baseLen * 2 >= floorLen) return { contradicted: false, reason: "len-consistent" };
+    return { contradicted: true, reason: "more-turns-less-text" };
+  }
   function selfHealFloorVerdict(opts) {
     var o = opts || {};
     var baseCount = typeof o.baseCount === "number" && o.baseCount > 0 ? o.baseCount : 0;
@@ -171,7 +184,7 @@
       reason: "stale-floor"
     };
   }
-  function writeSelfHealedFloor(convId, parserVersion, count, effectiveLen, source, storage) {
+  function writeFloorRecord(convId, parserVersion, count, effectiveLen, source, storage) {
     if (!storage || !convId) return null;
     if (typeof count !== "number" || !(count > 0)) return null;
     var len = typeof effectiveLen === "number" && effectiveLen > 0 ? effectiveLen : 0;
@@ -180,7 +193,7 @@
       effectiveLen: len,
       ts: Date.now(),
       version: parserVersion,
-      source: source || "clean-end-self-heal"
+      source: source || "floor-record"
     };
     try {
       storage.setItem(floorStorageKey(convId, parserVersion), JSON.stringify(rec));
@@ -188,6 +201,12 @@
     } catch (e) {
       return null;
     }
+  }
+  function writeSelfHealedFloor(convId, parserVersion, count, effectiveLen, source, storage) {
+    return writeFloorRecord(convId, parserVersion, count, effectiveLen, source || "clean-end-self-heal", storage);
+  }
+  function writeRepairedFloor(convId, parserVersion, count, effectiveLen, source, storage) {
+    return writeFloorRecord(convId, parserVersion, count, effectiveLen, source || "floor-contradiction-rebuild", storage);
   }
   function isSubsetIds(incomingIds, existingIds) {
     var incoming = Array.isArray(incomingIds) ? incomingIds : [];
@@ -1402,8 +1421,10 @@
     resolveFloor,
     diagnoseFloorAbsence,
     shouldSaveFloor,
+    floorContradictionVerdict,
     selfHealFloorVerdict,
     writeSelfHealedFloor,
+    writeRepairedFloor,
     shouldFullRebuild,
     isSubsetIds,
     shouldDisjointReset,

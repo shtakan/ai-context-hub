@@ -7355,6 +7355,19 @@ globalThis.AiCmMessagesTurns = __aiCmMessagesTurnsClassic;
   function shouldSaveFloor(baseComplete, reachedStart) {
     return !!(baseComplete && reachedStart);
   }
+  function floorContradictionVerdict(floor, state) {
+    var f = floor || null;
+    var s = state || {};
+    var floorCount = f && typeof f.count === "number" && f.count > 0 ? f.count : 0;
+    var floorLen = f && typeof f.effectiveLen === "number" && f.effectiveLen > 0 ? f.effectiveLen : 0;
+    var baseCount = typeof s.baseCount === "number" && s.baseCount > 0 ? s.baseCount : 0;
+    var baseLen = typeof s.baseLen === "number" && s.baseLen > 0 ? s.baseLen : 0;
+    if (!floorCount || !floorLen) return { contradicted: false, reason: "no-floor" };
+    if (!baseCount || !baseLen) return { contradicted: false, reason: "no-base" };
+    if (baseCount <= floorCount) return { contradicted: false, reason: "base-not-larger" };
+    if (baseLen * 2 >= floorLen) return { contradicted: false, reason: "len-consistent" };
+    return { contradicted: true, reason: "more-turns-less-text" };
+  }
   function selfHealFloorVerdict(opts) {
     var o = opts || {};
     var baseCount = typeof o.baseCount === "number" && o.baseCount > 0 ? o.baseCount : 0;
@@ -7382,7 +7395,7 @@ globalThis.AiCmMessagesTurns = __aiCmMessagesTurnsClassic;
       reason: "stale-floor"
     };
   }
-  function writeSelfHealedFloor(convId, parserVersion, count, effectiveLen, source, storage) {
+  function writeFloorRecord(convId, parserVersion, count, effectiveLen, source, storage) {
     if (!storage || !convId) return null;
     if (typeof count !== "number" || !(count > 0)) return null;
     var len = typeof effectiveLen === "number" && effectiveLen > 0 ? effectiveLen : 0;
@@ -7391,7 +7404,7 @@ globalThis.AiCmMessagesTurns = __aiCmMessagesTurnsClassic;
       effectiveLen: len,
       ts: Date.now(),
       version: parserVersion,
-      source: source || "clean-end-self-heal"
+      source: source || "floor-record"
     };
     try {
       storage.setItem(floorStorageKey(convId, parserVersion), JSON.stringify(rec));
@@ -7399,6 +7412,12 @@ globalThis.AiCmMessagesTurns = __aiCmMessagesTurnsClassic;
     } catch (e) {
       return null;
     }
+  }
+  function writeSelfHealedFloor(convId, parserVersion, count, effectiveLen, source, storage) {
+    return writeFloorRecord(convId, parserVersion, count, effectiveLen, source || "clean-end-self-heal", storage);
+  }
+  function writeRepairedFloor(convId, parserVersion, count, effectiveLen, source, storage) {
+    return writeFloorRecord(convId, parserVersion, count, effectiveLen, source || "floor-contradiction-rebuild", storage);
   }
   function isSubsetIds(incomingIds, existingIds) {
     var incoming = Array.isArray(incomingIds) ? incomingIds : [];
@@ -8613,8 +8632,10 @@ globalThis.AiCmMessagesTurns = __aiCmMessagesTurnsClassic;
     resolveFloor,
     diagnoseFloorAbsence,
     shouldSaveFloor,
+    floorContradictionVerdict,
     selfHealFloorVerdict,
     writeSelfHealedFloor,
+    writeRepairedFloor,
     shouldFullRebuild,
     isSubsetIds,
     shouldDisjointReset,
@@ -14492,6 +14513,35 @@ function aiCmGemLoaderLog() {
 
     // v29: диагностика полноты базы ДО применения пола
     var savedFloor = fid ? loadFloor(fid) : null;
+    // v1.16.6 (FLOOR-REPAIR): пол мог быть испорчен прошлой сборкой (count меньше,
+    // effectiveLen больше всей текущей базы). Такой пол нельзя ни применять, ни
+    // подтверждать им полноту: заменяем его текущей базой ДО resolveFloor/эмиссии.
+    // Условие — строгий рост count и текст меньше половины пола (floorContradictionVerdict).
+    if (fid && savedFloor && typeof window !== 'undefined' && window.GeminiInterceptLogic &&
+        typeof window.GeminiInterceptLogic.floorContradictionVerdict === 'function') {
+      var floorCv = null;
+      try {
+        floorCv = window.GeminiInterceptLogic.floorContradictionVerdict(savedFloor, {
+          baseCount: ids.length,
+          baseLen: text.length
+        });
+      } catch (eFcv) { floorCv = null; }
+      if (floorCv && floorCv.contradicted === true) {
+        var repairedFloor = null;
+        try {
+          if (typeof repairFloor === 'function') repairedFloor = repairFloor(fid, ids.length, text.length);
+        } catch (eRep) { repairedFloor = null; }
+        if (repairedFloor) {
+          debugLog('log', '[gemini-intercept] floor repaired (contradiction) convId=' + fid +
+            ' floorWas=' + savedFloor.count + '/' + savedFloor.effectiveLen +
+            ' floorNow=' + ids.length + '/' + text.length + ' reason=' + floorCv.reason);
+          savedFloor = repairedFloor;
+        } else {
+          debugLog('log', '[gemini-intercept] floor repair skipped (write failed) convId=' + fid +
+            ' reason=' + floorCv.reason);
+        }
+      }
+    }
     // v2.0 (Gemini files): пока очередь вложений не пуста, база не финализируется,
     // иначе экспорт зафиксирует ход без [FILE:]/[IMAGE:]-секций.
     var filesPending = 0;
@@ -16277,6 +16327,26 @@ function aiCmGeminiPairDedupe(existingOrdered, incoming) {
       var floorFc = null;
       try { floorFc = loadFloor(convIdFc); } catch (eFcL) { swallowSoft(eFcL, 'gemini:stableFloorConfirm-floor-read'); }
       if (!floorFc || !(floorFc.count > 0)) return;
+      // v1.16.6 (FLOOR-REPAIR): противоречивый пол (база выросла по count, но текст
+      // меньше половины пола) не доказывает полноту — иначе 66-ходовая усечённая база
+      // подтверждается тривиально. Пол будет заменён из ingest по тому же вердикту.
+      var __fcvFc = null;
+      var __fcvLen = (typeof lastBaseTextLen === 'undefined') ? 0 : lastBaseTextLen;
+      var __gilFc = (typeof window !== 'undefined') ? window.GeminiInterceptLogic : null;
+      try {
+        if (__gilFc && typeof __gilFc.floorContradictionVerdict === 'function') {
+          __fcvFc = __gilFc.floorContradictionVerdict(floorFc, {
+            baseCount: lastBaseCount,
+            baseLen: __fcvLen
+          });
+        }
+      } catch (eFcvFc) { __fcvFc = null; }
+      if (__fcvFc && __fcvFc.contradicted === true) {
+        debugLog('log', '[AI CM][completeness] oracle=incomplete reason=floor-contradicted(floor-confirm) convId=' + convIdFc +
+          ' msgs=' + lastBaseCount + ' floor=' + floorFc.count +
+          ' floorLen=' + floorFc.effectiveLen + ' baseLen=' + __fcvLen);
+        return;
+      }
       if (lastBaseCount < floorFc.count) return;
       // T1-fix#2 (v1.16.2): пол этого чата поднят АРХИВОМ (его count), поэтому «база не
       // ниже пола» доказывает ровно вклад архива, а не догруженную живую историю.
@@ -16349,6 +16419,27 @@ function aiCmGeminiPairDedupe(existingOrdered, incoming) {
             var sf78 = null;
             try { sf78 = loadFloor(convId); } catch (eSf78) { swallowSoft(eSf78, 'gemini:stableCheck74-floor-read'); }
             var floorCount78 = (sf78 && sf78.count) || 0;
+            // v1.16.6 (FLOOR-REPAIR): противоречивый пол не участвует в доказательстве
+            // полноты. count=0 отключает cleanEnd78 (он требует floor>0) и below-floor —
+            // остаётся только физический top, который сам является доказательством.
+            var __fcv74 = null;
+            var __fcvBaseLen74 = (typeof lastBaseTextLen === 'undefined') ? 0 : lastBaseTextLen;
+            var __gil74 = (typeof window !== 'undefined') ? window.GeminiInterceptLogic : null;
+            try {
+              if (__gil74 && typeof __gil74.floorContradictionVerdict === 'function') {
+                __fcv74 = __gil74.floorContradictionVerdict(sf78, {
+                  baseCount: lastBaseCount,
+                  baseLen: __fcvBaseLen74
+                });
+              }
+            } catch (eFcv74) { __fcv74 = null; }
+            if (__fcv74 && __fcv74.contradicted === true) {
+              debugLog('log', '[AI CM][completeness] floor-contradicted(loader-stable-stop) convId=' + convId +
+                ' msgs=' + lastBaseCount + ' floor=' + floorCount78 +
+                ' floorLen=' + ((sf78 && sf78.effectiveLen) || 0) + ' baseLen=' + __fcvBaseLen74 +
+                ' (пол не участвует в подтверждении полноты)');
+              floorCount78 = 0;
+            }
             // v1.15 (BUG «холодное открытие без полной истории»): сеть ЧИСТО завершила
             // пагинацию (quietEndedClean: без ошибки-страницы и без живого курсора), но
             // скролл-лоадер не дошёл до done reason=top (маленький/схлопнутый скроллер,
@@ -17446,6 +17537,15 @@ function aiCmGeminiPairDedupe(existingOrdered, incoming) {
     return window.GeminiInterceptLogic.writeSelfHealedFloor(
       convId, parserVersion, count, effectiveLen, source, localStorage);
   }
+  // v1.16.6 (FLOOR-REPAIR): замена ПРОТИВОРЕЧИВОГО пола текущей базой. Вызывается
+  // только по вердикту floorContradictionVerdict из ingest/оракула. Отдельная обёртка,
+  // чтобы не смешивать с понижением self-heal и HWM saveFloor.
+  function repairFloor(convId, count, effectiveLen) {
+    if (typeof window === 'undefined' || !window.GeminiInterceptLogic) return null;
+    if (typeof window.GeminiInterceptLogic.writeRepairedFloor !== 'function') return null;
+    return window.GeminiInterceptLogic.writeRepairedFloor(
+      convId, parserVersion, count, effectiveLen, 'floor-contradiction-rebuild', localStorage);
+  }
 
   // ================= v17: отслеживание смены чата в SPA =================
   function getConvId() {
@@ -18069,6 +18169,7 @@ function aiCmGeminiPairDedupe(existingOrdered, incoming) {
       sanitizeMessagesForEmit: sanitizeMessagesForEmit,
       loadFloor: loadFloor,
       saveFloor: saveFloor,
+      repairFloor: repairFloor,
       baseSize: baseSize,
       aiCmDiagHash6: aiCmDiagHash6,
       noteBaseCountChange: noteBaseCountChange,

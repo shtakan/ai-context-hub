@@ -69,6 +69,29 @@
 - Код из этого timebox **не оставлен**: stall-guard не менялся, деревья на
   `2dd5d3e` (hub) / `7b7394e` (main).
 
+## Floor repair (2026-12-14)
+
+- Расширение, коммит `64037ff`: `floorContradictionVerdict` (противоречие —
+  `baseCount` строго больше `floorCount` и `baseLen` меньше половины
+  `effectiveLen`) + отдельная точка записи `writeRepairedFloor`. Ingest
+  заменяет запись текущей базой до `resolveFloor`; оракул не подтверждает
+  полноту по такому полу (`floor-confirm`, `loader-stable-stop`). Stall-guard,
+  `saveFloor`/HWM и self-heal не менялись. ADR:
+  `ai-context-monitor-clean/docs/decisions/2026-12-14-gemini-floor-repair.md`.
+- Hub-бандл синхронизирован с runtime расширения (`gemini-intercept-logic`,
+  `gemini-ingest/oracle/intercept`); hub-only флаг
+  `__aiCmHubAllowVisibleScroll` в загрузчике сохранён. `npm run check`,
+  `models:check`, `health`, `cargo test --lib` — OK.
+- **Живой прогон** (debug hub, копия login-профиля, без чтения текста):
+  длинный чат `198…`, пол `60 / 431 586`; пагинация дошла до `60 / 431 586`,
+  `early-stop reason=clean-end-unscrollable`, `oracle=clean-end-stable`,
+  затем состояние упало до `20 / 13 424` с `baseComplete=true` — бейдж
+  **5.0 %** против веб-38.8 %. Вердикт не сработал: count базы равен count
+  пола. Блокер этого чата — раздутая база (≈7.2K символов на ход против
+  ≈1.4K в вебе) и откат после `vf5`/restore, а не противоречие count.
+- Следующий шаг: валидация плотности/дублей базы и расследование отката
+  после `vf5`; ослаблять `base-complete-stall`/stall-guard по-прежнему нельзя.
+
 ## Остаётся
 
 - Полные 101 сообщения / 31.6 % не гарантированы при первом входе: загрузчик
