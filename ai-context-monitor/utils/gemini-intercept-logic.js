@@ -157,6 +157,10 @@
     if (baseLen * 2 >= floorLen) return { contradicted: false, reason: "len-consistent" };
     return { contradicted: true, reason: "more-turns-less-text" };
   }
+  function shouldInvalidateTape(reachedStart, restoredOnlyCount) {
+    var n = typeof restoredOnlyCount === "number" && restoredOnlyCount > 0 ? restoredOnlyCount : 0;
+    return reachedStart === true && n > 0;
+  }
   function selfHealFloorVerdict(opts) {
     var o = opts || {};
     var baseCount = typeof o.baseCount === "number" && o.baseCount > 0 ? o.baseCount : 0;
@@ -1422,6 +1426,7 @@
     diagnoseFloorAbsence,
     shouldSaveFloor,
     floorContradictionVerdict,
+    shouldInvalidateTape,
     selfHealFloorVerdict,
     writeSelfHealedFloor,
     writeRepairedFloor,

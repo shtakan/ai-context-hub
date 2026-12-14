@@ -799,6 +799,35 @@
         ' (сохранённый=' + savedFloor.count + '), effectiveLen поднят до ' + effectiveLen +
         ' floorApplied=true baseComplete=' + baseComplete);
     }
+    // v1.16.7 (TAPE-INVALIDATE): лоадер дошёл до начала, но в turnsMap остались
+    // ходы только из ленты (их не было в сетевых страницах). Длинный tape-текст
+    // переживает union tape-save и даёт расхождение с каноном (198: +2 880).
+    // Удаляем ленту этого чата — следующая загрузка соберёт ходы из сети.
+    if (reachedStart === true && fid) {
+      var restoredOnlyTape = 0;
+      for (var tiTape in turnsMap) {
+        if (Object.prototype.hasOwnProperty.call(turnsMap, tiTape) && turnsMap[tiTape] && turnsMap[tiTape].pageMode === 'restored') restoredOnlyTape++;
+      }
+      var invTape = (reachedStart === true && restoredOnlyTape > 0);
+      try {
+        if (window.GeminiInterceptLogic && typeof window.GeminiInterceptLogic.shouldInvalidateTape === 'function') {
+          invTape = window.GeminiInterceptLogic.shouldInvalidateTape(reachedStart, restoredOnlyTape) === true;
+        }
+      } catch (eInvTape) { invTape = (reachedStart === true && restoredOnlyTape > 0); }
+      if (invTape) {
+        try {
+          window.__aiCmTapeInvalSent = window.__aiCmTapeInvalSent || {};
+          if (!window.__aiCmTapeInvalSent[fid]) {
+            window.__aiCmTapeInvalSent[fid] = true;
+            window.dispatchEvent(new CustomEvent('ai-cm-tape-invalidate', {
+              detail: { convId: fid, restoredOnly: restoredOnlyTape }
+            }));
+            debugLog('log', '[AI CM][ingest] tape-invalidate reason=restored-only count=' + restoredOnlyTape +
+              ' convId=' + fid);
+          }
+        } catch (eTiTape) { swallowSoft(eTiTape, 'gemini:tape-invalidate'); }
+      }
+    }
 
     try {
       window.dispatchEvent(new CustomEvent('ai-cm-full-history', {
@@ -1405,7 +1434,14 @@
         // Обрезанные сетевые копии уже известных ходов не затирают полные тексты из ленты.
         var recRest = turnsMap[p.id];
         var dRm = null;
-        if (typeof window !== 'undefined' && window.GeminiInterceptLogic && window.GeminiInterceptLogic.decideRestoredMerge) {
+        // FLOAT-FIX (198): если лоадер уже дошёл до начала (reachedStart), сеть —
+        // авторитет для restored-хода. Раньше shrink-guard оставлял более длинный
+        // текст ленты (122 908 → 125 788, +2 880), и бейдж уходил 29.9 → 30.8.
+        // Файлы ленты сохраняем, если входящая страница их не несёт.
+        var preferNetRestored = (reachedStart === true && recRest.pageMode === 'restored');
+        if (preferNetRestored) {
+          dRm = { replace: true, r1: null, turnId: null, restoredOverride: true };
+        } else if (typeof window !== 'undefined' && window.GeminiInterceptLogic && window.GeminiInterceptLogic.decideRestoredMerge) {
           dRm = window.GeminiInterceptLogic.decideRestoredMerge(recRest, p);
         } else {
           var oldLenRm = (recRest.text || '').length;
@@ -1415,7 +1451,14 @@
             : { replace: false, r1: (!recRest.r1 && p.r1) ? p.r1 : null, turnId: (!recRest.turnId && p.turnId) ? p.turnId : null };
         }
         if (dRm.replace) {
-          turnsMap[p.id] = { text: p.text, modelName: p.modelName, order: pageOrders[i], pageMode: src, ts: p.ts || 0, role: (p.role === 'user') ? 'user' : 'assistant', turnId: p.turnId || null, r1: p.r1 || null, files: p.files || null, filePool: p.filePool || null };
+          var keepFilesRm = (dRm.restoredOverride && (!p.files || !p.files.length)) ? (recRest.files || null) : (p.files || null);
+          var keepPoolRm = (dRm.restoredOverride && (!p.filePool || !p.filePool.length)) ? (recRest.filePool || null) : (p.filePool || null);
+          turnsMap[p.id] = { text: p.text, modelName: p.modelName, order: pageOrders[i], pageMode: src, ts: p.ts || 0, role: (p.role === 'user') ? 'user' : 'assistant', turnId: p.turnId || null, r1: p.r1 || null, files: keepFilesRm, filePool: keepPoolRm };
+          if (dRm.restoredOverride) {
+            debugLog('log', '[AI CM][ingest] restored-overridden-by-net id=' + String(p.id).slice(0, 24) +
+              ' restoredLen=' + ((recRest.text || '').length) + ' netLen=' + ((p.text || '').length) +
+              ' src=' + src + ' convId=' + (getConvId() || '(none)'));
+          }
         } else {
           if (dRm.r1) recRest.r1 = dRm.r1;
           if (dRm.turnId) recRest.turnId = dRm.turnId;
