@@ -37,12 +37,16 @@ candidate.
   out idle renderers.
 - ChatGPT SPA navigation retries the init observer after a route change, so a
   chat opened after the initial page load still initializes the badge.
+- Gemini validates the network base: if it has no `user` turns at all, the
+  content script replaces it with the DOM adapter before counting tokens. This
+  keeps the badge aligned with the browser extension on the same chat.
 - Verified on 2026-12-13/14: typed text survived switching ChatGPT → DeepSeek →
   ChatGPT; ChatGPT chat-to-chat reset went `0.9% → — → новое значение`;
   a new ChatGPT chat stayed `—` instead of inheriting the previous chat; a
-  real ChatGPT chat opened from recents initialized and showed `0.9%`; Gemini's
-  in-page widget now exists and shows `0.4%` on a real chat; badge updated from
-  a local test page at 12/55/91%; reload reloaded the active tab.
+  real ChatGPT chat opened from recents initialized and showed `0.9%`; Gemini
+  shows `0.1%` both in the hub and in the browser extension on the same chat;
+  badge updated from a local test page at 12/55/91%; reload reloaded the active
+  tab.
 
 ## What it is not
 
@@ -85,6 +89,23 @@ npm run tauri:dev
 
 `AI_CM_HUB_URL_<SITE>` overrides any site URL for development; it is not used
 in normal runs.
+
+Health check and bundle refresh:
+
+```bash
+npm run health                    # bundle, checksums, profile, binary freshness
+npm run health:live               # + per-site badge metadata over CDP
+npm run refresh:bundle -- --check # compare content.js with the extension build
+npm run refresh:bundle            # copy content.js and rebuild the hub bundle
+```
+
+`health:live` expects the hub to be started with
+`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333`
+(`AI_CM_HUB_CDP_PORT` overrides the port). It reads only path, badge,
+model, token and limit metadata — never conversation text.
+
+After `refresh:bundle`, run `cargo build` in `src-tauri`: the bundle is
+embedded into the binary at compile time.
 
 Build a local binary (optional):
 
@@ -160,6 +181,10 @@ Tauri window "hub"
 - ChatGPT's DOM adapter ignores hidden/aria-hidden previous-conversation nodes
   and does not use the legacy sidebar fallback on `/`. A real chat reports its
   percentage; an empty new chat stays `—`.
+- Raw token numbers can differ from a browser profile with BYOK exact token
+  counting: the hub uses the calibrated heuristic unless a Gemini API key is
+  configured. Rounded percentages usually match (`0.1%` vs `0.1%` on the
+  verification chat); long Cyrillic chats may still diverge.
 - Memory is significant. Measured on 2026-12-14 with the signed-in profile and
   four real chats (ChatGPT active, Claude/Gemini/DeepSeek inactive), WebView2
   158.0.4370.61:
@@ -178,6 +203,7 @@ Tauri window "hub"
 
 ## Next steps
 
-1. Add a per-site health check and a "refresh extension bundle" script.
-2. Test with 5–10 users: is this more convenient than four browser tabs?
-3. Only then consider an MSI/updater/signing story — the spike stays a spike.
+1. Run the 5–10 user spike with [docs/TESTER-GUIDE.md](docs/TESTER-GUIDE.md):
+   is this more convenient than four browser tabs?
+2. Collect per-site health output and fix the remaining rough edges.
+3. Only then consider an MSI/updater/signing story - the spike stays a spike.

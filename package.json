@@ -8,6 +8,9 @@
     "build:bundle": "node tools/build-hub-bundle.mjs",
     "check:bundle": "node --check ai-context-monitor/pake-bundle.hub.js",
     "check": "npm run build:bundle && npm run check:bundle",
+    "health": "node tools/health-check.mjs",
+    "health:live": "node tools/health-check.mjs --live",
+    "refresh:bundle": "node tools/refresh-extension-bundle.mjs",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build"
   },
