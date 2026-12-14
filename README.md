@@ -16,6 +16,11 @@ candidate.
   state and the login flow survive.
 - The top bar lists all four sites, shows the active tab, the last context
   percentage and a reload button.
+- A local settings window (⚙ in the bar) stores preferences in the hub
+  profile: a per-site model override, the context limit (% of the model
+  window), badge warning/critical zones, in-page widget visibility and the
+  Gemini plan. It contains no API keys. Live webviews are updated without a
+  reload; lazy tabs receive the settings on their first load.
 - The badge is read from each page by the Rust shell every ~0.8 s. It works for
   inactive tabs too, because their webviews stay alive.
 - The extension bundle is injected into every content webview; platform
@@ -65,7 +70,8 @@ candidate.
   no Tauri IPC capability.
 - All four sites are wired and signed in. A session can expire or hit a fresh
   CAPTCHA / 2FA challenge; those must be completed manually.
-- No tests yet; this is a UI/architecture spike.
+- Rust unit tests cover settings normalization and the apply script; there are
+  no end-to-end tests. This is still a UI/architecture spike.
 
 ## Run
 
@@ -104,7 +110,14 @@ npm run health                    # bundle, checksums, profile, binary freshness
 npm run health:live               # + per-site badge metadata over CDP
 npm run refresh:bundle -- --check # compare content.js with the extension build
 npm run refresh:bundle            # copy content.js and rebuild the hub bundle
+npm run models                    # refresh ui/models.js from utils/model-config.ts
+npm run models:check              # fail if the model snapshot is stale
 ```
+
+`npm run models` reads `../ai-context-monitor-clean/utils/model-config.ts` by
+default; pass `--source <file>` or set `AI_CM_EXTENSION_SRC` for another
+checkout. The generated `ui/models.js` is checked in, so `npm run health` does
+not need the extension source.
 
 `health:live` expects the hub to be started with
 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333`
@@ -124,7 +137,7 @@ npm run tauri:build
 
 ```
 Tauri window "hub"
-  ├─ webview "hubbar"      local ui/index.html — tabs, badge, reload
+  ├─ webview "hubbar"      local ui/index.html — tabs, badge, settings, reload
   └─ webview "site-chatgpt"  https://chatgpt.com/
      webview "site-claude"   https://claude.ai/
      webview "site-gemini"   https://gemini.google.com/
@@ -134,6 +147,9 @@ Tauri window "hub"
                ├─ utils/debug.js
                ├─ host-guarded interceptors ChatGPT / Claude / DeepSeek / Gemini
                └─ content.js               extension UI + DOM adapters
+
+Tauri window "hubsettings" (on demand)
+  └─ local ui/settings.html — model, limit, badge zones, widget, Gemini plan
 ```
 
 - `tools/build-hub-bundle.mjs` concatenates the extension files into
@@ -152,7 +168,17 @@ Tauri window "hub"
   `hub-state` event and renders the result.
 - Remote AI pages have **no Tauri command capability**. Only the local
   `hubbar` webview may listen to `hub-state`, via
-  `src-tauri/capabilities/hub-bar.json`.
+  `src-tauri/capabilities/hub-bar.json`; the local `hubsettings` webview has its
+  own capability in `hub-settings.json`.
+- `hub_save_settings` validates the payload, writes `settings.json` into the
+  hub profile and evals a small script into every live site webview. The script
+  writes the extension's `ai_cm_*` localStorage keys and calls a hub-only
+  `__aiCmHubNotifyStorage` bridge, so `content.js` applies the change without a
+  reload. The same script runs on every `PageLoad::Finished`, which covers lazy
+  tabs and reloads.
+- Model overrides are per site because every site has its own localStorage
+  origin. The top bar receives `warnPct`/`criticalPct` in `hub-state` and repaints
+  its dot and percentage with the same bounds as the in-page ring.
 - `AI_CM_HUB_PROFILE_DIR` overrides the shared WebView2 profile directory;
   `AI_CM_HUB_ACTIVE` selects the initially visible site.
 - `hub/spa-watch.js` is ChatGPT-only. It watches `location.href`, emits the
@@ -189,6 +215,13 @@ This is intentional: see
 - `ai-context-monitor/content.js` is copied from the main extension repo and
   the rest of the bundle from a desktop build; refresh it after extension
   releases.
+- Hub model overrides are per site. The extension's own options page still has
+  one global `selectedModel`; the hub writes a different value into each site's
+  localStorage origin.
+- The hub owns the context limit and badge zones. A manual edit in the in-page
+  widget panel is overwritten on the next page load or settings save.
+- The model dropdown is a build-time snapshot of `utils/model-config.ts`. Run
+  `npm run models` after catalog changes; `npm run models:check` detects drift.
 - Claude showed a **Cloudflare CAPTCHA** in a fresh WebView2 profile. It was
   solved manually; it may recur. Automation is not supported.
 - Gemini redirects to a normal Google sign-in / 2-step verification flow.
@@ -227,9 +260,9 @@ This is intentional: see
    [docs/SELF-TEST-2026-12-14.md](docs/SELF-TEST-2026-12-14.md). The subjective
    "is this more convenient than four browser tabs" question still needs one
    human tester; [docs/TESTER-GUIDE.md](docs/TESTER-GUIDE.md) has the checklist.
-2. The usability check (2026-12-14) picked hub over four browser tabs, but
-   daily use needs a local settings panel and app updates. See
+2. The usability check (2026-12-14) picked hub over four browser tabs. The local
+   settings panel is now implemented; see
+   [docs/SETTINGS-2026-12-14.md](docs/SETTINGS-2026-12-14.md) and
    [docs/USABILITY-2026-12-14.md](docs/USABILITY-2026-12-14.md).
-3. Settings panel first: model, limit/threshold, widget visibility, Gemini
-   plan; no API keys.
-4. Then an MSI/updater/signing story - only if the owner decides to productize.
+3. The remaining daily-use blocker is an MSI/updater/signing story - only if the
+   owner decides to productize. Do not start it without a direct request.
