@@ -21,6 +21,10 @@ candidate.
   window), badge warning/critical zones, in-page widget visibility and the
   Gemini plan. It contains no API keys. Live webviews are updated without a
   reload; lazy tabs receive the settings on their first load.
+- Gemini partial bases are marked in the top bar: `…` for a tiny base and
+  `~12.0%` for a partial base. A hub-only loader flag forces the overlay
+  fallback on short visible chats, so older turns load on the first entry.
+  Full history is still not guaranteed; see the Gemini note in Known issues.
 - The badge is read from each page by the Rust shell every ~0.8 s. It works for
   inactive tabs too, because their webviews stay alive.
 - The extension bundle is injected into every content webview; platform
@@ -202,6 +206,10 @@ BYOK option; without the same key the hub cannot reproduce them. Badge
 percentages usually match after rounding, while raw token numbers may differ
 (`98` heuristic vs `186` exact on the 2026-12-14 verification chat).
 
+The top bar also prefixes a known partial Gemini base with `~` and shows `…`
+while a reload/initial load is in progress; the in-page widget does not add
+these markers yet.
+
 This is intentional: see
 [docs/decisions/2026-12-14-gemini-heuristic-tokens.md](docs/decisions/2026-12-14-gemini-heuristic-tokens.md).
 `npm run health:live` labels the source (`heuristic` or `exact`).
@@ -238,6 +246,11 @@ This is intentional: see
   store a Gemini API key (see the token-counting decision above). Rounded
   percentages usually match (`0.1%` vs `0.1%` on the verification chat); long
   Cyrillic chats may still diverge.
+- A long Gemini chat opened from the sidebar can still stop at a partial base
+  (36–51 messages of 101); the top bar marks it `~`. A cold reload can load the
+  full 101-message base (31.6% on the 2026-12-14 chat); the web showed 38.8% /
+  48,499 tokens. The remaining gap is tracked in
+  [docs/GEMINI-PARTIAL-BASE-2026-12-14.md](docs/GEMINI-PARTIAL-BASE-2026-12-14.md).
 - Memory is significant. Measured on 2026-12-14 with the signed-in profile and
   four real chats (ChatGPT active, Claude/Gemini/DeepSeek inactive), WebView2
   158.0.4370.61:
@@ -264,5 +277,10 @@ This is intentional: see
    settings panel is now implemented; see
    [docs/SETTINGS-2026-12-14.md](docs/SETTINGS-2026-12-14.md) and
    [docs/USABILITY-2026-12-14.md](docs/USABILITY-2026-12-14.md).
-3. The remaining daily-use blocker is an MSI/updater/signing story - only if the
-   owner decides to productize. Do not start it without a direct request.
+3. A long Gemini chat can still show a partial `~` badge (12–15.7% on the
+   2026-12-14 chat vs 38.8% in the browser); full history is not guaranteed on
+   the first entry. See
+   [docs/GEMINI-PARTIAL-BASE-2026-12-14.md](docs/GEMINI-PARTIAL-BASE-2026-12-14.md).
+4. The remaining daily-use blockers are Gemini full-history/parity and an
+   MSI/updater/signing story - only if the owner decides to productize. Do not
+   start them without a direct request.
