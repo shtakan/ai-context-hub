@@ -17,13 +17,16 @@ candidate.
 - The top bar lists all four sites, shows the active tab, the last context
   percentage and a reload button.
 - A local settings window (⚙ in the bar) stores preferences in the hub
-  profile: a per-site model override, the context limit (% of the model
-  window), badge warning/critical zones, in-page widget visibility and the
+  profile: a per-site model override, the context limit (% of the automatic
+  limit), badge warning/critical zones, in-page widget visibility and the
   Gemini plan. It contains no API keys. Live webviews are updated without a
   reload; lazy tabs receive the settings on their first load. Re-verified
   2026-12-14 on four local stub origins without logins: save/restart
   persistence, live update, badge zones and the widget toggle; see
-  `docs/VERIFY-SETTINGS-2026-12-14.md`.
+  `docs/VERIFY-SETTINGS-2026-12-14.md`. Steps 3–8 were then passed on a real
+  Gemini chat (limit, badge zones and ring, widget toggle, Gemini plan, model
+  override, reload/restart, other sites' keys); see
+  `docs/USABILITY-SETTINGS-2026-12-14.md`.
 - Gemini partial bases are marked in the top bar: `…` for a tiny base and
   `~12.0%` for a partial base. A hub-only loader flag forces the overlay
   fallback on short visible chats, so older turns load on the first entry.
@@ -249,10 +252,10 @@ This is intentional: see
   store a Gemini API key (see the token-counting decision above). Rounded
   percentages usually match (`0.1%` vs `0.1%` on the verification chat); long
   Cyrillic chats may still diverge.
-- A long Gemini chat opened from the sidebar can still stop at a partial base
-  (36–51 messages of 101); the top bar marks it `~`. A cold reload can load the
-  full 101-message base (31.6% on the 2026-12-14 chat); the web showed 38.8% /
-  48,499 tokens. The remaining gap is tracked in
+- A long Gemini chat could stop at a partial base on first entry; the top bar
+  marks it `~` (or `…` for a tiny base). Floor repair, parser preserve and tape
+  invalidation closed the 2026-12-14 verification chats (37.9% / 29.9% matching
+  the extension); see
   [docs/GEMINI-PARTIAL-BASE-2026-12-14.md](docs/GEMINI-PARTIAL-BASE-2026-12-14.md).
 - Memory is significant. Measured on 2026-12-14 with the signed-in profile and
   four real chats (ChatGPT active, Claude/Gemini/DeepSeek inactive), WebView2
@@ -277,15 +280,19 @@ This is intentional: see
    "is this more convenient than four browser tabs" question still needs one
    human tester; [docs/TESTER-GUIDE.md](docs/TESTER-GUIDE.md) has the checklist.
 2. The usability check (2026-12-14) picked hub over four browser tabs. The local
-   settings panel is now implemented; see
+   settings panel is implemented; see
    [docs/SETTINGS-2026-12-14.md](docs/SETTINGS-2026-12-14.md) and
-   [docs/USABILITY-2026-12-14.md](docs/USABILITY-2026-12-14.md). The repeated
-   settings check is partial (steps 3–8 paused); see
+   [docs/USABILITY-2026-12-14.md](docs/USABILITY-2026-12-14.md). The real
+   Gemini settings check passed steps 3–8 (limit, zones, widget, Gemini plan,
+   persistence, other sites); the UI hints were clarified and the panel now
+   fits 640×860 without scrolling. See
    [docs/USABILITY-SETTINGS-2026-12-14.md](docs/USABILITY-SETTINGS-2026-12-14.md).
-3. A long Gemini chat can still show a partial `~` badge (12–15.7% on the
-   2026-12-14 chat vs 38.8% in the browser); full history is not guaranteed on
-   the first entry. See
-   [docs/GEMINI-PARTIAL-BASE-2026-12-14.md](docs/GEMINI-PARTIAL-BASE-2026-12-14.md).
-4. The remaining daily-use blockers are Gemini full-history/parity and an
-   MSI/updater/signing story - only if the owner decides to productize. Do not
-   start them without a direct request.
+3. Gemini full history/parity is closed on the 2026-12-14 verification chats:
+   after floor repair, parser preserve and tape invalidation, `e292…` shows
+   37.9% / 48 524 tokens and `198…` shows 29.9% / 38 295 in the extension, with
+   the hub matching the rounded percentages and reloads completing
+   (`data-complete`). Partial bases are still marked `~`/`…`; see
+   [docs/GEMINI-PARTIAL-BASE-2026-12-14.md](docs/GEMINI-PARTIAL-BASE-2026-12-14.md)
+   and [docs/SELF-TEST-2026-12-14.md](docs/SELF-TEST-2026-12-14.md).
+4. The remaining daily-use blocker is an MSI/updater/signing story (stage B);
+   do not publish or start release work without a direct owner request.
