@@ -18,6 +18,11 @@ const OUT = path.join(EXT, 'pake-bundle.hub.js');
 
 const PLATFORMS = [
   {
+    id: 'chatgpt',
+    guard: "location.hostname === 'chatgpt.com' || location.hostname === 'chat.openai.com'",
+    scripts: ['core/page-intercept.js'],
+  },
+  {
     id: 'claude',
     guard: "location.hostname === 'claude.ai'",
     scripts: ['core/claude/intercept.js'],

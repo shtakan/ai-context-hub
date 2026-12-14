@@ -19,7 +19,9 @@ candidate.
 - The badge is read from each page by the Rust shell every ~0.8 s. It works for
   inactive tabs too, because their webviews stay alive.
 - The extension bundle is injected into every content webview; platform
-  interceptors are host-guarded. ChatGPT uses the DOM adapter in `content.js`.
+  interceptors are host-guarded. ChatGPT now includes the MAIN-world
+  `page-intercept` (full `/backend-api/conversation` snapshot), with the DOM
+  adapter as fallback.
 - Sign-in popups open in normal Tauri windows (no hub injection).
 - All webviews share one WebView2 profile directory, so cookies and logins are
   shared.
@@ -48,6 +50,10 @@ candidate.
   shows `0.1%` both in the hub and in the browser extension on the same chat;
   badge updated from a local test page at 12/55/91%; reload reloaded the active
   tab.
+- The long ChatGPT chat from the usability check now matches the browser:
+  85 messages / 73 149 tokens / 221 238 chars from `page-intercept`, and the
+  platform “context full” banner forces `100.0%`. A new chat `/` still stays
+  `—`.
 
 ## What it is not
 
@@ -126,7 +132,7 @@ Tauri window "hub"
           └─ initialization_script: pake-bundle.hub.js
                ├─ polyfill.js              chrome.* shim for the desktop bundle
                ├─ utils/debug.js
-               ├─ host-guarded interceptors Claude / DeepSeek / Gemini
+               ├─ host-guarded interceptors ChatGPT / Claude / DeepSeek / Gemini
                └─ content.js               extension UI + DOM adapters
 ```
 
@@ -221,6 +227,7 @@ This is intentional: see
    [docs/SELF-TEST-2026-12-14.md](docs/SELF-TEST-2026-12-14.md). The subjective
    "is this more convenient than four browser tabs" question still needs one
    human tester; [docs/TESTER-GUIDE.md](docs/TESTER-GUIDE.md) has the checklist.
-2. Fix the remaining rough edges: Claude's `isInitialized=false`, first-render
-   ChatGPT widget delay, raw token difference vs BYOK exact count.
+2. Re-run the subjective convenience check now that the long ChatGPT chat
+   matches the browser; the previous run was interrupted by the 0.7% vs 100%
+   defect.
 3. Only then consider an MSI/updater/signing story - the spike stays a spike.
