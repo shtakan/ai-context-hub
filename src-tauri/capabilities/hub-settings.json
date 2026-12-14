@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "hub-settings",
+  "description": "Only the local settings window may invoke hub settings commands. Remote AI pages get no Tauri IPC.",
+  "webviews": ["hubsettings"],
+  "permissions": ["core:event:default"]
+}

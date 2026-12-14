@@ -6,12 +6,14 @@
 //! no Tauri IPC capability.
 
 use std::collections::HashMap;
+use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
 use tauri::webview::{NewWindowFeatures, NewWindowResponse, PageLoadEvent};
 use tauri::{
     AppHandle, Emitter, EventTarget, LogicalPosition, LogicalSize, Manager, PhysicalSize, Url,
@@ -22,7 +24,12 @@ const APP_NAME: &str = "AI Context Hub";
 const PROFILE_DIR: &str = "AI-Context-Hub";
 const WINDOW_LABEL: &str = "hub";
 const BAR_LABEL: &str = "hubbar";
+const SETTINGS_LABEL: &str = "hubsettings";
+const SETTINGS_FILE: &str = "settings.json";
 const BAR_HEIGHT: f64 = 48.0;
+const DEFAULT_WARN_PCT: u16 = 50;
+const DEFAULT_CRITICAL_PCT: u16 = 80;
+const GEMINI_PLANS: &[&str] = &["auto", "free", "ai-plus", "ai-pro", "ultra"];
 const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
     (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36";
 const PAKE_BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
@@ -122,6 +129,106 @@ const SITES: &[SiteDef] = &[
     },
 ];
 
+/// Local hub preferences. Stored as plain JSON in the hub profile; it contains
+/// no cookies, chat text or API keys.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct HubSettings {
+    version: u32,
+    /// Site id -> model catalog key, or "auto".
+    models: HashMap<String, String>,
+    /// Percent of the model window used as 100%; `None` = the full window.
+    limit_pct: Option<u16>,
+    /// Green -> yellow boundary.
+    warn_pct: u16,
+    /// Yellow -> red boundary.
+    critical_pct: u16,
+    show_widget: bool,
+    gemini_plan: String,
+}
+
+impl Default for HubSettings {
+    fn default() -> Self {
+        Self {
+            version: 1,
+            models: SITES
+                .iter()
+                .map(|site| (site.id.to_string(), "auto".to_string()))
+                .collect(),
+            limit_pct: None,
+            warn_pct: DEFAULT_WARN_PCT,
+            critical_pct: DEFAULT_CRITICAL_PCT,
+            show_widget: true,
+            gemini_plan: "auto".to_string(),
+        }
+    }
+}
+
+struct SettingsState {
+    inner: Mutex<HubSettings>,
+}
+
+fn model_value_ok(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 64
+        && value
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, ' ' | '.' | '-' | '_'))
+}
+
+/// The extension stores three proactive thresholds as `[low, medium, high]`
+/// and paints the in-page ring using `low`/`high`. The hub exposes two fields;
+/// the middle value is derived and only matters to extension notifications.
+fn medium_pct(warn: u16, critical: u16) -> u16 {
+    if critical <= warn + 1 {
+        return warn;
+    }
+    ((warn + critical) / 2).clamp(warn + 1, critical - 1)
+}
+
+fn normalize_settings(mut settings: HubSettings) -> HubSettings {
+    settings.version = 1;
+    for site in SITES {
+        let value = settings
+            .models
+            .get(site.id)
+            .map(String::as_str)
+            .unwrap_or("auto");
+        let normalized = if value == "auto" || model_value_ok(value) {
+            value.to_string()
+        } else {
+            "auto".to_string()
+        };
+        settings.models.insert(site.id.to_string(), normalized);
+    }
+    settings
+        .models
+        .retain(|key, _| SITES.iter().any(|site| site.id == key.as_str()));
+    settings.limit_pct = settings.limit_pct.filter(|value| (1..=100).contains(value));
+    let thresholds_ok = settings.warn_pct >= 1
+        && settings.warn_pct <= 99
+        && settings.critical_pct >= 2
+        && settings.critical_pct <= 100
+        && settings.critical_pct > settings.warn_pct
+        && settings.critical_pct - settings.warn_pct >= 2;
+    if !thresholds_ok {
+        settings.warn_pct = DEFAULT_WARN_PCT;
+        settings.critical_pct = DEFAULT_CRITICAL_PCT;
+    }
+    if !GEMINI_PLANS.contains(&settings.gemini_plan.as_str()) {
+        settings.gemini_plan = "auto".to_string();
+    }
+    settings
+}
+
+fn current_settings(app: &AppHandle) -> HubSettings {
+    app.state::<SettingsState>()
+        .inner
+        .lock()
+        .map(|settings| settings.clone())
+        .unwrap_or_default()
+}
+
 #[derive(Default)]
 struct SiteState {
     pct: String,
@@ -168,9 +275,12 @@ struct SiteView {
 }
 
 #[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct HubView {
     active: &'static str,
     sites: Vec<SiteView>,
+    warn_pct: u16,
+    critical_pct: u16,
 }
 
 fn site_by_id(id: &str) -> Option<&'static SiteDef> {
@@ -178,6 +288,7 @@ fn site_by_id(id: &str) -> Option<&'static SiteDef> {
 }
 
 fn hub_view(app: &AppHandle) -> HubView {
+    let settings = current_settings(app);
     let state = app.state::<HubState>();
     let inner = state.inner.lock().expect("hub state poisoned");
     HubView {
@@ -195,6 +306,8 @@ fn hub_view(app: &AppHandle) -> HubView {
                 }
             })
             .collect(),
+        warn_pct: settings.warn_pct,
+        critical_pct: settings.critical_pct,
     }
 }
 
@@ -216,6 +329,98 @@ fn profile_dir(app: &AppHandle) -> std::io::Result<PathBuf> {
         .join(PROFILE_DIR);
     std::fs::create_dir_all(&path)?;
     Ok(path)
+}
+
+fn settings_path(app: &AppHandle) -> std::io::Result<PathBuf> {
+    Ok(profile_dir(app)?.join(SETTINGS_FILE))
+}
+
+fn load_settings(app: &AppHandle) -> HubSettings {
+    let Ok(path) = settings_path(app) else {
+        return HubSettings::default();
+    };
+    let Ok(text) = fs::read_to_string(&path) else {
+        return HubSettings::default();
+    };
+    match serde_json::from_str::<HubSettings>(&text) {
+        Ok(settings) => normalize_settings(settings),
+        Err(error) => {
+            eprintln!("[settings] cannot parse {}: {error}", path.display());
+            HubSettings::default()
+        }
+    }
+}
+
+fn save_settings(app: &AppHandle, settings: &HubSettings) -> Result<(), String> {
+    let path = settings_path(app).map_err(|error| error.to_string())?;
+    let dir = path
+        .parent()
+        .ok_or_else(|| "settings path has no parent".to_string())?;
+    fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+    let temp = dir.join(format!("{SETTINGS_FILE}.tmp"));
+    let text = serde_json::to_string_pretty(settings).map_err(|error| error.to_string())?;
+    fs::write(&temp, text).map_err(|error| error.to_string())?;
+    fs::rename(&temp, &path).map_err(|error| {
+        let _ = fs::remove_file(&temp);
+        error.to_string()
+    })?;
+    Ok(())
+}
+
+/// Write the extension's storage keys and notify the in-page listeners. The
+/// polyfill uses localStorage per origin, so each site gets its own model.
+/// `sync` keys update content.js, `local` keys repaint the widget ring.
+fn settings_apply_script(settings: &HubSettings, site_id: &str) -> String {
+    let model = settings
+        .models
+        .get(site_id)
+        .cloned()
+        .unwrap_or_else(|| "auto".to_string());
+    let mut sync_changes = Map::new();
+    sync_changes.insert("selectedModel".to_string(), json!(model));
+    sync_changes.insert("customLimit".to_string(), json!(settings.limit_pct));
+    sync_changes.insert("showWidget".to_string(), json!(settings.show_widget));
+    sync_changes.insert(
+        "aiCmGeminiPlan".to_string(),
+        json!(settings.gemini_plan.clone()),
+    );
+    sync_changes.insert(
+        format!("ai_cm_safe_pct_{site_id}"),
+        json!(settings.limit_pct),
+    );
+    let mut local_changes = Map::new();
+    local_changes.insert(
+        "aiCmProactiveThresholds".to_string(),
+        json!([
+            settings.warn_pct,
+            medium_pct(settings.warn_pct, settings.critical_pct),
+            settings.critical_pct
+        ]),
+    );
+    let sync = Value::Object(sync_changes).to_string();
+    let local = Value::Object(local_changes).to_string();
+
+    let mut script = String::from("(function(){try{");
+    script.push_str("var s=");
+    script.push_str(&sync);
+    script.push_str(";var l=");
+    script.push_str(&local);
+    script.push_str(
+        ";var w=function(v){for(var k in v){var x=v[k];try{localStorage.setItem('ai_cm_'+k,typeof x==='object'?JSON.stringify(x):String(x));}catch(eL){}}};var n=function(v){var c={};for(var k in v){c[k]={newValue:v[k]};}return c;};w(s);w(l);if(typeof window.__aiCmHubNotifyStorage==='function'){window.__aiCmHubNotifyStorage(n(s),'sync');window.__aiCmHubNotifyStorage(n(l),'local');}}catch(e){}})()",
+    );
+    script
+}
+
+fn apply_settings_to_webview(app: &AppHandle, site: &SiteDef, settings: &HubSettings) {
+    if let Some(webview) = app.get_webview(site.webview) {
+        let _ = webview.eval(settings_apply_script(settings, site.id));
+    }
+}
+
+fn apply_settings_to_sites(app: &AppHandle, settings: &HubSettings) {
+    for site in SITES {
+        apply_settings_to_webview(app, site, settings);
+    }
 }
 
 fn site_url(site: &SiteDef) -> String {
@@ -469,9 +674,13 @@ fn add_site_webview(
         .focused(false)
         .on_navigation(nav_allowed)
         .on_new_window(move |url, features| open_popup(&app_for_popup, url, features))
-        .on_page_load(move |_webview, payload| match payload.event() {
+        .on_page_load(move |webview, payload| match payload.event() {
             PageLoadEvent::Started => set_loaded(&app_for_load, site_id, false),
-            PageLoadEvent::Finished => set_loaded(&app_for_load, site_id, true),
+            PageLoadEvent::Finished => {
+                set_loaded(&app_for_load, site_id, true);
+                let settings = current_settings(&app_for_load);
+                let _ = webview.eval(settings_apply_script(&settings, site_id));
+            }
         });
 
     window.add_child(
@@ -540,9 +749,67 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<Window> {
     Ok(window)
 }
 
+fn open_settings_window(app: &AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window(SETTINGS_LABEL) {
+        let _ = window.show();
+        let _ = window.set_focus();
+        return Ok(());
+    }
+    let profile = profile_dir(app).map_err(|error| error.to_string())?;
+    let window =
+        WebviewWindowBuilder::new(app, SETTINGS_LABEL, WebviewUrl::App("settings.html".into()))
+            .title(format!("{APP_NAME} — Settings"))
+            .inner_size(640.0, 860.0)
+            .min_inner_size(560.0, 640.0)
+            .center()
+            .focused(true)
+            .data_directory(profile)
+            .user_agent(USER_AGENT)
+            .additional_browser_args(PAKE_BROWSER_ARGS)
+            .build()
+            .map_err(|error| error.to_string())?;
+    let _ = window.set_focus();
+    Ok(())
+}
+
 #[tauri::command]
 fn hub_get_state(app: AppHandle) -> HubView {
     hub_view(&app)
+}
+
+#[tauri::command]
+fn hub_get_settings(app: AppHandle) -> HubSettings {
+    current_settings(&app)
+}
+
+#[tauri::command]
+async fn hub_save_settings(app: AppHandle, settings: HubSettings) -> Result<HubSettings, String> {
+    let normalized = normalize_settings(settings);
+    save_settings(&app, &normalized)?;
+    {
+        let state = app.state::<SettingsState>();
+        let mut inner = state
+            .inner
+            .lock()
+            .map_err(|_| "settings state poisoned".to_string())?;
+        *inner = normalized.clone();
+    }
+    apply_settings_to_sites(&app, &normalized);
+    emit_state(&app);
+    Ok(normalized)
+}
+
+#[tauri::command]
+async fn hub_open_settings(app: AppHandle) -> Result<(), String> {
+    open_settings_window(&app)
+}
+
+#[tauri::command]
+async fn hub_close_settings(app: AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window(SETTINGS_LABEL) {
+        window.close().map_err(|error| error.to_string())?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -622,9 +889,17 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             hub_get_state,
             hub_switch,
-            hub_reload
+            hub_reload,
+            hub_get_settings,
+            hub_save_settings,
+            hub_open_settings,
+            hub_close_settings
         ])
         .setup(|app| {
+            let settings = load_settings(app.handle());
+            app.manage(SettingsState {
+                inner: Mutex::new(settings),
+            });
             create_main_window(app.handle())?;
             spawn_badge_poller(app.handle().clone());
             Ok(())
@@ -632,4 +907,111 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building AI Context Hub")
         .run(|_app, _event| {});
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_match_the_ui() {
+        let settings = HubSettings::default();
+        assert_eq!(settings.version, 1);
+        assert_eq!(settings.models.len(), SITES.len());
+        assert_eq!(settings.limit_pct, None);
+        assert_eq!(settings.warn_pct, 50);
+        assert_eq!(settings.critical_pct, 80);
+        assert!(settings.show_widget);
+        assert_eq!(settings.gemini_plan, "auto");
+    }
+
+    #[test]
+    fn normalize_fills_missing_sites_and_drops_unknown_ones() {
+        let mut settings = HubSettings::default();
+        settings.models.clear();
+        settings
+            .models
+            .insert("unknown".to_string(), "gpt-6".to_string());
+        settings.limit_pct = Some(0);
+        settings.warn_pct = 80;
+        settings.critical_pct = 70;
+        settings.gemini_plan = "weird".to_string();
+        let normalized = normalize_settings(settings);
+        assert_eq!(normalized.models.len(), SITES.len());
+        assert_eq!(
+            normalized.models.get("chatgpt").map(String::as_str),
+            Some("auto")
+        );
+        assert!(!normalized.models.contains_key("unknown"));
+        assert_eq!(normalized.limit_pct, None);
+        assert_eq!((normalized.warn_pct, normalized.critical_pct), (50, 80));
+        assert_eq!(normalized.gemini_plan, "auto");
+    }
+
+    #[test]
+    fn normalize_keeps_valid_values() {
+        let mut settings = HubSettings::default();
+        settings
+            .models
+            .insert("claude".to_string(), "claude-sonnet-5".to_string());
+        settings.limit_pct = Some(90);
+        settings.warn_pct = 60;
+        settings.critical_pct = 90;
+        settings.show_widget = false;
+        settings.gemini_plan = "ai-pro".to_string();
+        let normalized = normalize_settings(settings);
+        assert_eq!(
+            normalized.models.get("claude").map(String::as_str),
+            Some("claude-sonnet-5")
+        );
+        assert_eq!(normalized.limit_pct, Some(90));
+        assert_eq!((normalized.warn_pct, normalized.critical_pct), (60, 90));
+        assert!(!normalized.show_widget);
+        assert_eq!(normalized.gemini_plan, "ai-pro");
+    }
+
+    #[test]
+    fn rejects_script_injection_in_model_name() {
+        let mut settings = HubSettings::default();
+        settings
+            .models
+            .insert("chatgpt".to_string(), "x');alert(1)//".to_string());
+        let normalized = normalize_settings(settings);
+        assert_eq!(
+            normalized.models.get("chatgpt").map(String::as_str),
+            Some("auto")
+        );
+    }
+
+    #[test]
+    fn apply_script_targets_extension_keys() {
+        let mut settings = HubSettings::default();
+        settings
+            .models
+            .insert("claude".to_string(), "claude-sonnet-5".to_string());
+        settings.limit_pct = Some(90);
+        settings.warn_pct = 60;
+        settings.critical_pct = 90;
+        settings.gemini_plan = "ai-plus".to_string();
+        let script = settings_apply_script(&settings, "claude");
+        assert!(script.contains("\"selectedModel\":\"claude-sonnet-5\""));
+        assert!(script.contains("\"customLimit\":90"));
+        assert!(script.contains("\"ai_cm_safe_pct_claude\":90"));
+        assert!(script.contains("\"aiCmGeminiPlan\":\"ai-plus\""));
+        assert!(script.contains("\"aiCmProactiveThresholds\":[60,75,90]"));
+        assert!(script.contains("newValue"));
+        assert!(script.contains("__aiCmHubNotifyStorage"));
+        assert!(script.contains("localStorage.setItem('ai_cm_'+k"));
+    }
+
+    #[test]
+    fn settings_json_roundtrip() {
+        let settings = HubSettings::default();
+        let text = serde_json::to_string(&settings).expect("serialize");
+        let back: HubSettings = serde_json::from_str(&text).expect("deserialize");
+        assert_eq!(back.version, settings.version);
+        assert_eq!(back.warn_pct, settings.warn_pct);
+        assert_eq!(back.critical_pct, settings.critical_pct);
+        assert_eq!(back.models.len(), settings.models.len());
+    }
 }

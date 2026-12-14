@@ -111,6 +111,12 @@ if (typeof window.__aiCmSetDebugLogs === 'undefined') {
     }
   }
 
+  // Hub-only bridge: the Rust shell applies settings without reloading the page.
+  // It is not part of the extension/desktop bundle.
+  window.__aiCmHubNotifyStorage = function(changes, area) {
+    try { notifyStorage(changes || {}, area === 'sync' ? 'sync' : 'local'); } catch (e) {}
+  };
+
   function readStored(store, key) {
     var raw = store.getItem('ai_cm_' + key);
     if (raw === null) return undefined;

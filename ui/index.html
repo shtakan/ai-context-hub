@@ -128,6 +128,7 @@
       <span class="pct" id="pct">—</span>
       <span class="label" id="site-label">context</span>
     </div>
+    <button class="icon" id="settings" type="button" title="Settings" aria-label="Settings">⚙</button>
     <button class="icon" id="reload" type="button" title="Reload active tab" aria-label="Reload active tab">⟳</button>
   </div>
   <script>
@@ -140,7 +141,8 @@
       var labelEl = document.getElementById('site-label');
       var statusEl = document.getElementById('status');
       var reloadEl = document.getElementById('reload');
-      var state = { active: '', sites: [] };
+      var settingsEl = document.getElementById('settings');
+      var state = { active: '', sites: [], warnPct: 50, criticalPct: 80 };
       var tabNodes = {};
 
       function pctValue(text) {
@@ -151,8 +153,10 @@
       function zone(text) {
         var pct = pctValue(text);
         if (pct === null) return 'idle';
-        if (pct >= 80) return 'danger';
-        if (pct >= 50) return 'warn';
+        var warn = typeof state.warnPct === 'number' ? state.warnPct : 50;
+        var critical = typeof state.criticalPct === 'number' ? state.criticalPct : 80;
+        if (pct >= critical) return 'danger';
+        if (pct >= warn) return 'warn';
         return 'ok';
       }
 
@@ -218,6 +222,12 @@
         }
         return tauri.core.invoke(command, args);
       }
+
+      settingsEl.addEventListener('click', function () {
+        invoke('hub_open_settings').catch(function (error) {
+          setStatus(String(error));
+        });
+      });
 
       reloadEl.addEventListener('click', function () {
         reloadEl.classList.add('spin');

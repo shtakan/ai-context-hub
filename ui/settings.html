@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Context Hub — Settings</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0d13;
+      --panel: #151925;
+      --line: #252b3b;
+      --field: #0f131c;
+      --text: #e8eaf1;
+      --muted: #a2a9bd;
+      --ok: #5eead4;
+      --warn: #f5b35c;
+      --danger: #ff6b6b;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: var(--bg); }
+    body {
+      color: var(--text);
+      font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    }
+    .page {
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 22px 22px 18px;
+    }
+    .head {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      margin-bottom: 18px;
+    }
+    .mark {
+      display: grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      background: conic-gradient(#7c9cff 0 72%, #2a2f45 72% 100%);
+      flex: 0 0 auto;
+    }
+    .mark::after {
+      content: "";
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--bg);
+    }
+    h1 { margin: 0; font-size: 18px; line-height: 1.2; }
+    .sub { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 12px;
+    }
+    h2 {
+      margin: 0 0 6px;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+    .hint { margin: 7px 0 0; color: var(--muted); font-size: 12px; }
+    .rows { display: grid; gap: 8px; margin-top: 10px; }
+    .row, .inline {
+      display: grid;
+      grid-template-columns: 120px minmax(0, 1fr);
+      align-items: center;
+      gap: 10px;
+    }
+    .row > span, .inline > span { color: var(--text); }
+    .zones { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+    .zones .inline { grid-template-columns: 1fr 86px; }
+    select, input[type="number"] {
+      width: 100%;
+      min-width: 0;
+      padding: 7px 9px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--field);
+      color: var(--text);
+      font: inherit;
+    }
+    select:focus, input:focus, button:focus-visible {
+      outline: 2px solid #7c9cff;
+      outline-offset: 1px;
+    }
+    .check { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+    .check input { margin: 2px 0 0; accent-color: #7c9cff; }
+    .check strong { display: block; font-weight: 600; }
+    .check small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+    .foot {
+      position: sticky;
+      bottom: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 0 6px;
+      background: linear-gradient(to top, var(--bg) 72%, transparent);
+    }
+    .status { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .status.ok { color: var(--ok); }
+    .status.error { color: var(--danger); }
+    button { font: inherit; border-radius: 8px; padding: 7px 13px; cursor: pointer; }
+    .ghost { border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+    .ghost:hover { background: #1a1f2e; }
+    .primary { border: 1px solid #7c9cff; background: #7c9cff; color: #0b0d13; font-weight: 700; }
+    .primary:hover { background: #93aeff; }
+    button:disabled { opacity: .55; cursor: default; }
+    .privacy { margin: 8px 0 0; color: #6f7890; font-size: 11px; }
+    @media (max-width: 560px) {
+      .page { padding: 16px; }
+      .row, .inline { grid-template-columns: 1fr; gap: 4px; }
+      .zones { grid-template-columns: 1fr; }
+      .zones .inline { grid-template-columns: 1fr 86px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="head">
+      <span class="mark" aria-hidden="true"></span>
+      <div>
+        <h1>Settings</h1>
+        <p class="sub">AI Context Hub</p>
+      </div>
+    </header>
+
+    <section class="card">
+      <h2>Model</h2>
+      <p class="hint">Auto detects the model per site. A manual value applies only to that site and changes its limit and token counting.</p>
+      <div class="rows" id="model-rows"></div>
+    </section>
+
+    <section class="card">
+      <h2>Context limit</h2>
+      <label class="inline" for="limit">
+        <span>Percent of the model window</span>
+        <input id="limit" type="number" min="1" max="100" step="1" inputmode="numeric" placeholder="Auto">
+      </label>
+      <p class="hint">Empty = the full window. 90 makes 90% of the window show as 100% in the widget and the top bar.</p>
+    </section>
+
+    <section class="card">
+      <h2>Badge zones</h2>
+      <div class="zones">
+        <label class="inline" for="warn">
+          <span>Warning at, %</span>
+          <input id="warn" type="number" min="1" max="99" step="1" inputmode="numeric">
+        </label>
+        <label class="inline" for="critical">
+          <span>Critical at, %</span>
+          <input id="critical" type="number" min="2" max="100" step="1" inputmode="numeric">
+        </label>
+      </div>
+      <p class="hint">Green below warning, yellow below critical, red at or above critical. The same bounds paint the in-page ring. Critical must be at least 2 points higher.</p>
+    </section>
+
+    <section class="card">
+      <label class="check" for="show-widget">
+        <input id="show-widget" type="checkbox">
+        <span>
+          <strong>Show the in-page widget</strong>
+          <small>The top bar badge is always visible.</small>
+        </span>
+      </label>
+    </section>
+
+    <section class="card">
+      <h2>Gemini plan</h2>
+      <label class="inline" for="gemini-plan">
+        <span>Account tier</span>
+        <select id="gemini-plan">
+          <option value="auto">Auto (unknown)</option>
+          <option value="free">Free — 32K</option>
+          <option value="ai-plus">AI Plus — 128K</option>
+          <option value="ai-pro">AI Pro — 1M</option>
+          <option value="ultra">Ultra — 1M</option>
+        </select>
+      </label>
+      <p class="hint">Used when the account limit cannot be derived from the model window.</p>
+    </section>
+
+    <footer class="foot">
+      <span id="status" class="status" role="status"></span>
+      <button id="defaults" type="button" class="ghost">Defaults</button>
+      <button id="close" type="button" class="ghost">Close</button>
+      <button id="save" type="button" class="primary">Save</button>
+    </footer>
+    <p class="privacy">Settings are stored only on this computer, in the hub profile. No API keys, cookies or chat text are read or stored.</p>
+  </main>
+
+  <script src="models.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      var tauri = window.__TAURI__;
+      var SITES = [
+        { id: 'chatgpt', label: 'ChatGPT' },
+        { id: 'claude', label: 'Claude' },
+        { id: 'gemini', label: 'Gemini' },
+        { id: 'deepseek', label: 'DeepSeek' }
+      ];
+      var DEFAULTS = {
+        version: 1,
+        models: { chatgpt: 'auto', claude: 'auto', gemini: 'auto', deepseek: 'auto' },
+        limitPct: null,
+        warnPct: 50,
+        criticalPct: 80,
+        showWidget: true,
+        geminiPlan: 'auto'
+      };
+
+      var modelRows = document.getElementById('model-rows');
+      var limitEl = document.getElementById('limit');
+      var warnEl = document.getElementById('warn');
+      var criticalEl = document.getElementById('critical');
+      var showEl = document.getElementById('show-widget');
+      var planEl = document.getElementById('gemini-plan');
+      var statusEl = document.getElementById('status');
+      var saveEl = document.getElementById('save');
+
+      function invoke(command, args) {
+        if (!tauri || !tauri.core) {
+          return Promise.reject(new Error('Tauri API is unavailable'));
+        }
+        return tauri.core.invoke(command, args);
+      }
+
+      function setStatus(text, kind) {
+        statusEl.textContent = text || '';
+        statusEl.className = 'status' + (kind ? ' ' + kind : '');
+      }
+
+      function buildModelRows() {
+        SITES.forEach(function (site) {
+          var row = document.createElement('label');
+          row.className = 'row';
+          row.setAttribute('for', 'model-' + site.id);
+
+          var label = document.createElement('span');
+          label.textContent = site.label;
+
+          var select = document.createElement('select');
+          select.id = 'model-' + site.id;
+          select.setAttribute('data-site', site.id);
+
+          var auto = document.createElement('option');
+          auto.value = 'auto';
+          auto.textContent = 'Auto';
+          select.appendChild(auto);
+
+          var list = (window.HUB_MODELS && window.HUB_MODELS.sites &&
+            window.HUB_MODELS.sites[site.id]) || [];
+          list.forEach(function (model) {
+            var option = document.createElement('option');
+            option.value = model.id;
+            option.textContent = model.name;
+            select.appendChild(option);
+          });
+
+          row.appendChild(label);
+          row.appendChild(select);
+          modelRows.appendChild(row);
+        });
+      }
+
+      function setSelectValue(select, value) {
+        value = value || 'auto';
+        var found = false;
+        for (var i = 0; i < select.options.length; i += 1) {
+          if (select.options[i].value === value) { found = true; break; }
+        }
+        if (!found && value !== 'auto') {
+          var option = document.createElement('option');
+          option.value = value;
+          option.textContent = value + ' (saved)';
+          select.appendChild(option);
+        }
+        select.value = value;
+      }
+
+      function applyToForm(settings) {
+        settings = settings || DEFAULTS;
+        SITES.forEach(function (site) {
+          var select = document.getElementById('model-' + site.id);
+          if (select) {
+            setSelectValue(select, settings.models && settings.models[site.id]);
+          }
+        });
+        limitEl.value = settings.limitPct == null ? '' : String(settings.limitPct);
+        warnEl.value = settings.warnPct == null ? '50' : String(settings.warnPct);
+        criticalEl.value = settings.criticalPct == null ? '80' : String(settings.criticalPct);
+        showEl.checked = settings.showWidget !== false;
+        var plan = settings.geminiPlan || 'auto';
+        planEl.value = plan;
+        if (planEl.value !== plan) planEl.value = 'auto';
+      }
+
+      function collect() {
+        var models = {};
+        SITES.forEach(function (site) {
+          var select = document.getElementById('model-' + site.id);
+          models[site.id] = select ? select.value : 'auto';
+        });
+
+        var limitText = limitEl.value.trim();
+        var limitPct = limitText === '' ? null : Number(limitText);
+        if (limitPct !== null &&
+            (!Number.isInteger(limitPct) || limitPct < 1 || limitPct > 100)) {
+          setStatus('Context limit must be 1–100 or empty.', 'error');
+          return null;
+        }
+
+        var warnPct = Number(warnEl.value);
+        var criticalPct = Number(criticalEl.value);
+        if (!Number.isInteger(warnPct) || !Number.isInteger(criticalPct) ||
+            warnPct < 1 || criticalPct < 2 || criticalPct > 100 ||
+            criticalPct - warnPct < 2) {
+          setStatus('Badge zones must be 1–100, with critical at least 2 points higher.', 'error');
+          return null;
+        }
+
+        return {
+          version: 1,
+          models: models,
+          limitPct: limitPct,
+          warnPct: warnPct,
+          criticalPct: criticalPct,
+          showWidget: showEl.checked,
+          geminiPlan: planEl.value
+        };
+      }
+
+      async function load() {
+        try {
+          var settings = await invoke('hub_get_settings');
+          applyToForm(settings);
+          setStatus('');
+        } catch (error) {
+          setStatus(String(error), 'error');
+        }
+      }
+
+      async function save() {
+        var settings = collect();
+        if (!settings) return;
+        saveEl.disabled = true;
+        setStatus('Saving…');
+        try {
+          var saved = await invoke('hub_save_settings', { settings: settings });
+          applyToForm(saved);
+          setStatus('Saved', 'ok');
+        } catch (error) {
+          setStatus(String(error), 'error');
+        } finally {
+          saveEl.disabled = false;
+        }
+      }
+
+      function close() {
+        invoke('hub_close_settings').catch(function (error) {
+          setStatus(String(error), 'error');
+        });
+      }
+
+      document.getElementById('save').addEventListener('click', save);
+      document.getElementById('defaults').addEventListener('click', function () {
+        applyToForm(DEFAULTS);
+        setStatus('Defaults loaded — press Save.');
+      });
+      document.getElementById('close').addEventListener('click', close);
+      document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') {
+          close();
+        } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+          event.preventDefault();
+          save();
+        }
+      });
+
+      buildModelRows();
+      load();
+    })();
+  </script>
+</body>
+</html>
