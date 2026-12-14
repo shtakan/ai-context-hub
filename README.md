@@ -32,11 +32,17 @@ candidate.
 - Gemini uses Trusted Types: the extension now creates a widget HTML policy
   once and reuses it. A 1.5 s ensure-loop re-creates the widget if Gemini
   replaces `document.body`; it respects `showWidget=false`.
-- Verified on 2026-12-13: typed text survived switching ChatGPT → DeepSeek →
+- Inactive tabs get WebView2's **Low** memory target; the active tab is restored
+  to **Normal** on every switch. This keeps the SPA state but lets WebView2 page
+  out idle renderers.
+- ChatGPT SPA navigation retries the init observer after a route change, so a
+  chat opened after the initial page load still initializes the badge.
+- Verified on 2026-12-13/14: typed text survived switching ChatGPT → DeepSeek →
   ChatGPT; ChatGPT chat-to-chat reset went `0.9% → — → новое значение`;
-  a new ChatGPT chat stayed `—` instead of inheriting the previous chat; Gemini's in-page
-  widget now exists and shows `0.4%` on a real chat; badge updated from a local
-  test page at 12/55/91%; reload reloaded the active tab.
+  a new ChatGPT chat stayed `—` instead of inheriting the previous chat; a
+  real ChatGPT chat opened from recents initialized and showed `0.9%`; Gemini's
+  in-page widget now exists and shows `0.4%` on a real chat; badge updated from
+  a local test page at 12/55/91%; reload reloaded the active tab.
 
 ## What it is not
 
@@ -46,8 +52,8 @@ candidate.
   a new tokenizer.
 - No updater, no code signing, no MSI, no capability hardening. Remote pages get
   no Tauri IPC capability.
-- All four sites are wired, but Claude and Gemini still need a manual login
-  check; the current run only reached their verification/login screens.
+- All four sites are wired and signed in. A session can expire or hit a fresh
+  CAPTCHA / 2FA challenge; those must be completed manually.
 - No tests yet; this is a UI/architecture spike.
 
 ## Run
@@ -110,6 +116,9 @@ Tauri window "hub"
 - Switching tabs calls the `hub_switch` command. If the site webview does not
   exist yet, it creates it with `window.add_child`; then it hides every other
   content webview, shows the requested one and gives it focus.
+- `set_memory_level` uses `ICoreWebView2_19::SetMemoryUsageTargetLevel`:
+  inactive tabs go to `Low`, the active one returns to `Normal`. This is a
+  Windows-only WebView2 API; on other platforms the helper is a no-op.
 - The Rust shell polls each content webview with `eval_with_callback` and reads
   `#ai-context-widget .ai-widget-text`. The local top bar listens for the
   `hub-state` event and renders the result.
@@ -137,34 +146,38 @@ Tauri window "hub"
   cover the bar until the modal is dismissed.
 - `eval_with_callback` is a Tauri API behind the `unstable` feature; it may
   change in future Tauri releases.
-- The extension bundle is copied from `ai-desktop-app/ai-context-monitor`; it
-  must be refreshed after extension releases.
-- Claude showed a **Cloudflare CAPTCHA** in a fresh WebView2 profile. It must be
-  solved manually; it may recur. Claude is wired, but not verified past that
-  challenge.
+- `ai-context-monitor/content.js` is copied from the main extension repo and
+  the rest of the bundle from a desktop build; refresh it after extension
+  releases.
+- Claude showed a **Cloudflare CAPTCHA** in a fresh WebView2 profile. It was
+  solved manually; it may recur. Automation is not supported.
 - Gemini redirects to a normal Google sign-in / 2-step verification flow.
   Complete it manually in a disposable profile; don't share a profile with a
   personal browser session.
 - Gemini's widget now survives body replacement via the ensure-loop, but a
   future CSP that disallows every Trusted Types policy name would still block
   the markup parser. The top bar fallback would keep working.
-- ChatGPT's DOM adapter now ignores hidden/aria-hidden previous-conversation
-  nodes and does not use the legacy sidebar fallback on `/`. A real chat still
-  reports its percentage; an empty new chat stays `—`.
-- Memory is significant. With a local test page: lazy startup (bar + one
-  content webview) used about **353 MB** of WebView2 working set; after opening
-  all four tabs (five webviews) it grew to about **574 MB**. Real AI sites are
-  much heavier: before lazy creation, four real sites used about **1.33 GB**.
-  Measure again with a signed-in profile before calling this a product.
+- ChatGPT's DOM adapter ignores hidden/aria-hidden previous-conversation nodes
+  and does not use the legacy sidebar fallback on `/`. A real chat reports its
+  percentage; an empty new chat stays `—`.
+- Memory is significant. Measured on 2026-12-14 with the signed-in profile and
+  four real chats (ChatGPT active, Claude/Gemini/DeepSeek inactive), WebView2
+  158.0.4370.61:
+  - without the low-memory target: **~1.71 GB** working set / **~1.27 GB**
+    private commit;
+  - with inactive tabs at `Low`: **~1.09 GB** working set / **~1.22 GB**
+    private commit.
+
+  The low target pages out idle renderers; it lowers physical RAM pressure but
+  does not free committed memory. Paths and widget values survived switching
+  back. Earlier 353/574 MB figures were not reproduced with the current
+  build/runtime; the same descendant-process formula now gives about **0.95 GB**
+  for a lazy start with ChatGPT home.
 - The DeepSeek login page shows an “unusual environment” warning inside
   WebView2. It can be dismissed and the password form works, but this may change.
 
 ## Next steps
 
-1. Verify manual login and a real chat with the extension widget on all four
-   sites. Claude's Cloudflare challenge and Gemini's Google 2FA are the two
-   likely blockers.
-2. Measure memory with four real signed-in sites; if it is still too heavy,
-   consider closing inactive webviews or a smaller per-site profile strategy.
-4. Add a per-site health check and a "refresh extension bundle" script.
-4. Add a unified "all chats" view only after the tab spike is validated.
+1. Add a per-site health check and a "refresh extension bundle" script.
+2. Test with 5–10 users: is this more convenient than four browser tabs?
+3. Only then consider an MSI/updater/signing story — the spike stays a spike.

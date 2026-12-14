@@ -251,6 +251,38 @@ fn layout_webviews(window: &Window) {
     }
 }
 
+/// Ask WebView2 to lower the memory target of inactive tabs. Unlike closing a
+/// webview this keeps the SPA state (typed drafts, scroll position) intact; the
+/// active tab is restored to `Normal` on every switch.
+fn set_memory_level(app: &AppHandle, webview_label: &str, low: bool) {
+    #[cfg(windows)]
+    if let Some(webview) = app.get_webview(webview_label) {
+        let _ = webview.with_webview(move |platform| {
+            use webview2_com::Microsoft::Web::WebView2::Win32::{
+                ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+                COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+            };
+            use windows_core::Interface;
+            unsafe {
+                let Ok(core) = platform.controller().CoreWebView2() else {
+                    return;
+                };
+                let Ok(core) = core.cast::<ICoreWebView2_19>() else {
+                    return;
+                };
+                let level = if low {
+                    COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+                } else {
+                    COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+                };
+                let _ = core.SetMemoryUsageTargetLevel(level);
+            }
+        });
+    }
+    #[cfg(not(windows))]
+    let _ = (app, webview_label, low);
+}
+
 fn set_loaded(app: &AppHandle, site_id: &'static str, loaded: bool) {
     let changed = {
         let state = app.state::<HubState>();
@@ -548,11 +580,13 @@ async fn hub_switch(app: AppHandle, site: String) -> Result<(), String> {
         }
         if let Some(webview) = app.get_webview(other.webview) {
             let _ = webview.hide();
+            set_memory_level(&app, other.webview, true);
         }
     }
     if let Some(webview) = app.get_webview(def.webview) {
         let _ = webview.show();
         let _ = webview.set_focus();
+        set_memory_level(&app, def.webview, false);
     }
 
     if let Some(window) = app.get_window(WINDOW_LABEL) {
