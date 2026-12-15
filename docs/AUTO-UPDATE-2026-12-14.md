@@ -1,10 +1,14 @@
 # Автообновление AI Context Hub — 2026-12-14
 
-Статус: **реализовано и проверено локально; ничего не опубликовано**.
-В `tauri.conf.json` стоит **dev/test pubkey** (приватный ключ удалён после
-проверки) и **HTTPS-заглушка** канала. Перед реальным релизом владелец должен
-заменить ключ и URL канала; подробности — в разделах ниже и в
-[VERIFY-AUTO-UPDATE-2026-12-14.md](VERIFY-AUTO-UPDATE-2026-12-14.md).
+Статус: **реализовано и проверено локально; production-ключ и endpoint
+настроены, но канал ещё не опубликован**. В `tauri.conf.json` и тестовом
+overlay стоит production pubkey (`09D0D3145E5E52B3`), endpoint —
+`https://github.com/shtakan/ai-context-hub/releases/latest/download/latest.json`
+(публичный репозиторий `https://github.com/shtakan/ai-context-hub`).
+Локальный E2E с production-ключом пройден 2026-12-15; см.
+[VERIFY-AUTO-UPDATE-2026-12-15.md](VERIFY-AUTO-UPDATE-2026-12-15.md).
+История dev/test-ключа — ниже; подробности первой локальной проверки —
+в [VERIFY-AUTO-UPDATE-2026-12-14.md](VERIFY-AUTO-UPDATE-2026-12-14.md).
 
 ## Что сделано
 
@@ -37,14 +41,16 @@
     `bundle.createUpdaterArtifacts: true`,
     `bundle.windows.nsis.installMode: "currentUser"` — установщик NSIS на
     пользователя, без admin и без `C:\Program Files`.
-  - `plugins.updater`: `pubkey` (dev/test, см. ниже), `endpoints`:
-    `["https://updates.example.invalid/ai-context-hub/latest.json"]`,
+  - `plugins.updater`: `pubkey` (production, key id `09D0D3145E5E52B3`, см.
+    ниже), `endpoints`:
+    `["https://github.com/shtakan/ai-context-hub/releases/latest/download/latest.json"]`,
     `requireSignedVersion: true`. Опасных флагов
     (`dangerousInsecureTransportProtocol`, `dangerousAcceptInvalidCerts`,
     `dangerousAcceptInvalidHostnames`) и `http://` в основном конфиге нет.
 - **Тестовый overlay** `src-tauri/tauri.updater-test.conf.json` — только для
   `tauri build --config ...`: локальный `http://127.0.0.1:8790/latest.json`,
-  `dangerousInsecureTransportProtocol: true`, тот же dev pubkey,
+  `dangerousInsecureTransportProtocol: true`, production pubkey (unit-тест
+  требует, чтобы overlay доверял тому же ключу, что и основной конфиг),
   `requireSignedVersion: true`, `windows.installMode: "passive"` и
   `installerArgs: ["/NS", "/D=C:\\Temp\\hub-updater-install-test"]`, чтобы
   локальный тест установки не создавал ярлыки и не ставил приложение в
@@ -70,10 +76,31 @@
   при изменении состава плагинов. Capability-файлы `hub-bar.json` /
   `hub-settings.json` не менялись: `updater:*` никому не выдан.
 
-## Ключи подписи — только dev/test
+## Ключи подписи
 
-В `plugins.updater.pubkey` (и в тестовом overlay) сейчас лежит **временный
-публичный ключ**:
+### Production-ключ (с 2026-12-15)
+
+- Ключевая пара создана владельцем 2026-12-15 вне репозитория
+  (`npx tauri signer generate -w <путь вне репозитория>`) с надёжным паролем;
+  key id публичного ключа — `09D0D3145E5E52B3`. Приватный ключ и пароль
+  хранятся только в защищённом хранилище владельца, в репозиторий и docs не
+  попадают (`.gitignore` исключает `*.key`, `*.key.pub`, `*.pem`).
+- Публичный ключ (не секрет) прописан в `src-tauri/tauri.conf.json` и
+  `src-tauri/tauri.updater-test.conf.json`. Приватный ключ не печатался и не
+  коммитился.
+- Endpoint: `https://github.com/shtakan/ai-context-hub/releases/latest/download/latest.json`;
+  репозиторий публичный — `https://github.com/shtakan/ai-context-hub`.
+- Для сборки подписи используются `TAURI_SIGNING_PRIVATE_KEY` (путь к файлу или
+  содержимое) и `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (или интерактивный запрос
+  пароля CLI; пароль не передаётся через аргументы командной строки).
+- Публичных сборок с dev/test-ключом нет; если у кого-то осталась локальная
+  тестовая сборка с ним, автоматически обновиться до production-сборки она не
+  сможет — первый релиз ставится вручную.
+
+### Dev/test-ключ — история (2026-12-14)
+
+В первой локальной проверке (до 2026-12-15) использовался временный публичный
+ключ `F2A315B6B7975B0F`:
 
 ```text
 dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEYyQTMxNUI2Qjc5NzVCMEYKUldRUFc1ZTN0aFdqOHFyS3BWNVljTVZlNEVObmNndFJObGM2SGhjajRxQmJ5TFRGNSs5TWNvMlgK
@@ -84,21 +111,9 @@ dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEYyQTMxNUI2Qjc5NzVCMEYKUldR
   (без пароля) **только для локального теста**. Приватный ключ не печатался,
   не коммитился и **удалён после теста** вместе со всем каталогом
   `C:\Temp\ai-context-hub-updater-test` (проверено: каталога нет).
-- Публичный ключ — не секрет; он оставлен в конфиге как заглушка. Но это
-  **dev/test-ключ**: production-сборка не должна его использовать.
-- **Перед реальным релизом владелец должен:**
-  1. сгенерировать новую production-ключевую пару с надёжным паролем
-     (`npx tauri signer generate -w <путь вне репозитория>`);
-  2. приватный ключ и пароль хранить только в защищённом месте/CI-секретах
-     (`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`);
-  3. заменить `plugins.updater.pubkey` на production-pubkey (и в
-     `tauri.updater-test.conf.json`, если он остаётся в репозитории);
-  4. заменить `plugins.updater.endpoints` на реальный HTTPS-URL канала.
-- Пока pubkey не заменён, обновления, подписанные production-ключом, будут
-  отклоняться; обновления, подписанные старым dev-ключом, подписать уже
-  нельзя (приватный ключ удалён). Старые сборки с dev-pubkey не смогут
-  обновиться до сборки с production-pubkey — первый релиз с production-ключом
-  ставится вручную.
+- Публичный ключ — не секрет; в конфиге он больше не используется и оставлен
+  в этом разделе только как история. Подписать им что-либо уже нельзя:
+  приватный ключ удалён.
 
 ## Сборка и подпись
 
@@ -136,15 +151,18 @@ npx tauri signer sign --app-version <version> -f <key> --password <password> <se
 
 ## Канал обновлений
 
-Канал — статический HTTPS-манифест `latest.json` + установщик. Публикация
-**не выполнялась**.
+Канал — статический HTTPS-манифест `latest.json` + установщик. Endpoint в
+`tauri.conf.json`:
+`https://github.com/shtakan/ai-context-hub/releases/latest/download/latest.json`.
+Публикация **не выполнялась** — GitHub Release с `latest.json` и установщиком
+ещё не создан.
 
 ```powershell
 node tools/make-latest-json.mjs `
-  --version 0.1.1 `
+  --version 0.1.0 `
   --notes "What changed" `
-  --url "https://<host>/ai-context-hub/AI%20Context%20Hub_0.1.1_x64-setup.exe" `
-  --signature-file "src-tauri/target/release/bundle/nsis/AI Context Hub_0.1.1_x64-setup.exe.sig" `
+  --url "https://github.com/shtakan/ai-context-hub/releases/download/v0.1.0/AI%20Context%20Hub_0.1.0_x64-setup.exe" `
+  --signature-file "src-tauri/target/release/bundle/nsis/AI Context Hub_0.1.0_x64-setup.exe.sig" `
   --out latest.json
 ```
 
@@ -166,15 +184,18 @@ Tauri/minisign-подпись. Пример `latest.json` (static format):
 
 Порядок для владельца (когда будет прямая команда на релиз):
 
-1. Сгенерировать production-ключ, заменить `pubkey` и `endpoints` в
-   `src-tauri/tauri.conf.json`; собрать первый релиз и распространить
-   установщик вручную (старые сборки не доверяют новому ключу).
-2. Для следующей версии поднять версию, собрать с signing env, получить
-   `.exe` и `.sig`.
-3. Сгенерировать `latest.json`, выложить установщик и манифест на HTTPS
-   (GitHub Releases / GitHub Pages / статический хостинг). URL в манифесте
-   должен быть прямым HTTPS-URL на артефакт.
-4. Проверить обновление на чистой копии предыдущей версии.
+1. Решить версию первого релиза (сейчас `0.1.0`; обновить согласованно
+   `tauri.conf.json` / `Cargo.toml` / `package.json`, если нужен bump), собрать
+   с production signing env, получить `.exe` и `.sig`.
+2. Сгенерировать `latest.json`, создать GitHub Release в
+   `shtakan/ai-context-hub` с тегом и приложить установщик и `latest.json` как
+   ассеты. URL в манифесте должен быть прямым HTTPS-URL на артефакт
+   (`releases/download/<tag>/...`); endpoint использует
+   `releases/latest/download/latest.json`, поэтому релиз должен быть
+   опубликован (не draft) и не помечен prerelease.
+3. Первый production-релиз при необходимости распространить установщик
+   вручную: старые локальные сборки с dev-ключом его не примут.
+4. Проверить обновление на чистой копии предыдущей версии с боевым endpoint.
 5. Не публиковать теги/релизы без прямой команды. Понижение версии
    (`allowDowngrades`) выключено; откат — только выпуском более высокой
    версии со старым кодом.
@@ -182,11 +203,13 @@ Tauri/minisign-подпись. Пример `latest.json` (static format):
 ## Локальная проверка
 
 Полный протокол и цифры — в
-[VERIFY-AUTO-UPDATE-2026-12-14.md](VERIFY-AUTO-UPDATE-2026-12-14.md).
-Кратко:
+[VERIFY-AUTO-UPDATE-2026-12-14.md](VERIFY-AUTO-UPDATE-2026-12-14.md)
+(первая проверка с dev/test-ключом) и
+[VERIFY-AUTO-UPDATE-2026-12-15.md](VERIFY-AUTO-UPDATE-2026-12-15.md)
+(production-ключ). Кратко:
 
 - собран тестовый установщик 0.1.1 (`2 136 886 B`) с overlay и подписью
-  временным ключом (trusted comment `version:0.1.1`);
+  временным dev-ключом (trusted comment `version:0.1.1`);
 - собран baseline 0.1.0 (`--no-bundle --config tauri.updater-test.conf.json`),
   запущен из `C:\Temp\...\run`, профиль и заглушка сайта — в `C:\Temp`;
 - локальный HTTP-сервер `127.0.0.1:8790` отдавал `latest.json` и установщик;
@@ -202,20 +225,28 @@ Tauri/minisign-подпись. Пример `latest.json` (static format):
   тестовой установки;
 - основной `tauri.conf.json` (без overlay) также собирается в NSIS +
   `.sig` (`2 136 393 B`).
+- **2026-12-15, production-ключ:** сборка 0.1.1 через временный overlay
+  `{"version":"0.1.1"}` (`2 136 933 B`, `.sig` с `version:0.1.1`, key id
+  `09D0D3145E5E52B3`); baseline 0.1.0 с test overlay; auto-check `Update
+  v0.1.1`; dry-run `signatureVerified:true`; подмена версии и подписи
+  отклонена; полная установка в `C:\Temp\hub-updater-install-test`,
+  перезапуск 0.1.1, `available:false`, удаление через `uninstall.exe /S`.
+  Боевой GitHub Releases endpoint не проверялся, пока релиз не опубликован.
 
 ## Ограничения
 
 - **Windows-only:** NSIS, WebView2 и Windows-ветка установки updater;
   MSI, ARM64 и другие ОС не настраивались и не проверялись.
-- **Нет опубликованного канала:** endpoint — заглушка
-  `https://updates.example.invalid/...`; в обычной сборке проверка обновления
-  будет завершаться ошибкой (тихо при автопроверке, `Update failed` при
-  ручной), пока владелец не укажет реальный HTTPS-URL. Офлайн-запуск не
-  ломается.
-- **Нет production-ключа и Authenticode:** подпись Tauri/minisign защищает
-  целостность и подлинность обновления, но установщик не подписан
-  сертификатом Windows, поэтому SmartScreen может предупреждать при первой
-  установке. Кода подписи Authenticode и MSI нет.
+- **Нет опубликованного канала:** endpoint настроен на GitHub Releases
+  (`https://github.com/shtakan/ai-context-hub/releases/latest/download/latest.json`),
+  но релиза с `latest.json` и установщиком ещё нет. В обычной сборке проверка
+  обновления будет тихо завершаться ошибкой при автопроверке / `Update failed`
+  при ручной, пока релиз не опубликован. Офлайн-запуск не ломается.
+- **Нет Authenticode:** production minisign-ключ настроен и проверен
+  локально; подпись Tauri/minisign защищает целостность и подлинность
+  обновления, но установщик не подписан сертификатом Windows, поэтому
+  SmartScreen может предупреждать при первой установке. Кода подписи
+  Authenticode и MSI нет.
 - **Нет публикации/тегов/бампа версии:** версия остаётся `0.1.0`; тестовый
   0.1.1 собирался только через временный overlay `{"version":"0.1.1"}` в
   `C:\Temp` (удалён).
@@ -239,12 +270,16 @@ Tauri/minisign-подпись. Пример `latest.json` (static format):
 
 - `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` — `tauri-plugin-updater
   2.14.1`, `semver`, `rust-version = 1.90`.
-- `src-tauri/tauri.conf.json` — NSIS, updater-артефакты, dev pubkey,
-  HTTPS-заглушка, `requireSignedVersion`.
-- `src-tauri/tauri.updater-test.conf.json` — локальный тестовый overlay.
+- `src-tauri/tauri.conf.json` — NSIS, updater-артефакты, production pubkey
+  (`09D0D3145E5E52B3`), GitHub Releases endpoint, `requireSignedVersion`.
+- `src-tauri/tauri.updater-test.conf.json` — локальный тестовый overlay
+  (тот же production pubkey, `127.0.0.1:8790`).
 - `src-tauri/src/lib.rs` — регистрация плагина, `UpdateState`,
   `hub_check_update`, `hub_download_install_update`, unit-тесты.
 - `src-tauri/gen/schemas/*` — обновлённые сгенерированные схемы ACL.
 - `ui/index.html` — кнопка/статус обновления и подтверждение установки.
 - `tools/make-latest-json.mjs` — генератор `latest.json`.
-- `docs/VERIFY-AUTO-UPDATE-2026-12-14.md` — протокол и результаты проверки.
+- `docs/VERIFY-AUTO-UPDATE-2026-12-14.md` — первая локальная проверка
+  (dev/test-ключ).
+- `docs/VERIFY-AUTO-UPDATE-2026-12-15.md` — локальная проверка
+  production-ключа.

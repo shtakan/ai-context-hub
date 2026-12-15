@@ -32,11 +32,14 @@ candidate.
   (silently) and on click; an available update is confirmed with a second click
   (`Install vX?`), downloaded with progress, verified with the Tauri minisign
   signature and signed version, then installed by the NSIS updater, which
-  restarts the app. Offline startup is unaffected. The updater is implemented
-  and verified locally on a local HTTP channel, but `tauri.conf.json` still has
-  a **dev/test pubkey** (private key deleted) and a placeholder HTTPS endpoint;
-  nothing is published. See
-  [docs/AUTO-UPDATE-2026-12-14.md](docs/AUTO-UPDATE-2026-12-14.md).
+  restarts the app. Offline startup is unaffected. The production minisign
+  public key (key id `09D0D3145E5E52B3`) and the GitHub Releases endpoint
+  (`https://github.com/shtakan/ai-context-hub/releases/latest/download/latest.json`)
+  are configured; a local end-to-end check with a production-key-signed 0.1.1
+  build passed on 2026-12-15. No release has been published yet, so update
+  checks fail gracefully until the first GitHub Release is uploaded. See
+  [docs/AUTO-UPDATE-2026-12-14.md](docs/AUTO-UPDATE-2026-12-14.md) and
+  [docs/VERIFY-AUTO-UPDATE-2026-12-15.md](docs/VERIFY-AUTO-UPDATE-2026-12-15.md).
 - Gemini partial bases are marked in the top bar: `…` for a tiny base and
   `~12.0%` for a partial base. A hub-only loader flag forces the overlay
   fallback on short visible chats, so older turns load on the first entry.
@@ -86,9 +89,10 @@ candidate.
   restore, no per-tab mute.
 - The shared badge is an estimate from the existing extension widget; it is not
   a new tokenizer.
-- No published update channel, production signing key, Authenticode code
-  signing or MSI yet. Updating is Windows/NSIS-only and currently points at a
-  dev/test pubkey and a placeholder HTTPS endpoint; see
+- No published update channel, Authenticode code signing or MSI yet. Updating
+  is Windows/NSIS-only; the production pubkey and GitHub Releases endpoint
+  (`https://github.com/shtakan/ai-context-hub`) are configured, but no release
+  or assets have been published. See
   [docs/AUTO-UPDATE-2026-12-14.md](docs/AUTO-UPDATE-2026-12-14.md). Remote pages
   get no Tauri IPC capability.
 - All four sites are wired and signed in. A session can expire or hit a fresh
@@ -164,13 +168,14 @@ npm run tauri:build
 `createUpdaterArtifacts: true`, so the build produces
 `src-tauri/target/release/bundle/nsis/AI Context Hub_<version>_x64-setup.exe`
 and its `.sig`. Without a signing key use `npm run tauri:build -- --no-sign`
-(not suitable for an update channel). The pubkey in the config is a **dev/test
-key** whose private key was deleted after testing, and the endpoint is a
-placeholder `https://updates.example.invalid/...`; replace both with the
-owner's production key and a real HTTPS channel before publishing.
-`node tools/make-latest-json.mjs` builds `latest.json` from the `.sig` file.
-Full guide and local test recipe:
-[docs/AUTO-UPDATE-2026-12-14.md](docs/AUTO-UPDATE-2026-12-14.md).
+(not suitable for an update channel). The config trusts the production minisign
+pubkey (key id `09D0D3145E5E52B3`) and points at
+`https://github.com/shtakan/ai-context-hub/releases/latest/download/latest.json`.
+The private key and its password stay outside the repository in the owner's
+secure storage and must never be committed. `node tools/make-latest-json.mjs`
+builds `latest.json` from the `.sig` file. Full guide and local test recipes:
+[docs/AUTO-UPDATE-2026-12-14.md](docs/AUTO-UPDATE-2026-12-14.md) and
+[docs/VERIFY-AUTO-UPDATE-2026-12-15.md](docs/VERIFY-AUTO-UPDATE-2026-12-15.md).
 
 ## How it works
 
@@ -315,10 +320,10 @@ This is intentional: see
   for a lazy start with ChatGPT home.
 - The DeepSeek login page shows an “unusual environment” warning inside
   WebView2. It can be dismissed and the password form works, but this may change.
-- Updating is Windows/NSIS-only. The endpoint in `tauri.conf.json` is a
-  placeholder and the pubkey belongs to a temporary dev/test key (private key
-  deleted); update checks fail gracefully until the owner replaces them and
-  publishes a channel. The installer is not Authenticode-signed.
+- Updating is Windows/NSIS-only. The production pubkey and GitHub Releases
+  endpoint are configured, but the channel is not published yet: until a GitHub
+  Release with `latest.json` and the installer exists, update checks fail
+  gracefully. The installer is not Authenticode-signed.
 
 ## Next steps
 
@@ -341,10 +346,14 @@ This is intentional: see
    (`data-complete`). Partial bases are still marked `~`/`…`; see
    [docs/GEMINI-PARTIAL-BASE-2026-12-14.md](docs/GEMINI-PARTIAL-BASE-2026-12-14.md)
    and [docs/SELF-TEST-2026-12-14.md](docs/SELF-TEST-2026-12-14.md).
-4. The updater is implemented and verified locally (stage B); see
-   [docs/AUTO-UPDATE-2026-12-14.md](docs/AUTO-UPDATE-2026-12-14.md) and
-   [docs/VERIFY-AUTO-UPDATE-2026-12-14.md](docs/VERIFY-AUTO-UPDATE-2026-12-14.md).
-   Remaining for a real release is owner-provided infrastructure: production
-   keypair, real HTTPS channel URL, optional Authenticode signing, and an
-   explicit release/publish command. Do not publish or start release work
-   without a direct owner request.
+4. The updater is implemented and verified locally with both the original
+   dev/test key and the production key (2026-12-15); see
+   [docs/AUTO-UPDATE-2026-12-14.md](docs/AUTO-UPDATE-2026-12-14.md),
+   [docs/VERIFY-AUTO-UPDATE-2026-12-14.md](docs/VERIFY-AUTO-UPDATE-2026-12-14.md)
+   and
+   [docs/VERIFY-AUTO-UPDATE-2026-12-15.md](docs/VERIFY-AUTO-UPDATE-2026-12-15.md).
+   Production pubkey, public repository `shtakan/ai-context-hub` and the GitHub
+   Releases endpoint are configured. Remaining: publish the first GitHub
+   Release (installer + `latest.json`, tag/version decision), optional
+   Authenticode signing, and live verification against the real endpoint. Do
+   not publish or start release work without a direct owner request.
