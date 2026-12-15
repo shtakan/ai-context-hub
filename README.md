@@ -35,9 +35,9 @@ candidate.
   restarts the app. Offline startup is unaffected. The production minisign
   public key (key id `09D0D3145E5E52B3`) and the GitHub Releases endpoint
   (`https://github.com/shtakan/ai-context-hub/releases/latest/download/latest.json`)
-  are configured; a local end-to-end check with a production-key-signed 0.1.1
-  build passed on 2026-12-15. No release has been published yet, so update
-  checks fail gracefully until the first GitHub Release is uploaded. See
+  are configured; a local end-to-end check with a production-key-signed build
+  passed on 2026-12-15, and GitHub Release `v0.1.0` (installer + `latest.json`)
+  is published and verified live. See
   [docs/AUTO-UPDATE-2026-12-14.md](docs/AUTO-UPDATE-2026-12-14.md) and
   [docs/VERIFY-AUTO-UPDATE-2026-12-15.md](docs/VERIFY-AUTO-UPDATE-2026-12-15.md).
 - Gemini partial bases are marked in the top bar: `…` for a tiny base and
@@ -89,12 +89,11 @@ candidate.
   restore, no per-tab mute.
 - The shared badge is an estimate from the existing extension widget; it is not
   a new tokenizer.
-- No published update channel, Authenticode code signing or MSI yet. Updating
-  is Windows/NSIS-only; the production pubkey and GitHub Releases endpoint
-  (`https://github.com/shtakan/ai-context-hub`) are configured, but no release
-  or assets have been published. See
-  [docs/AUTO-UPDATE-2026-12-14.md](docs/AUTO-UPDATE-2026-12-14.md). Remote pages
-  get no Tauri IPC capability.
+- No Authenticode code signing or MSI yet. Updating is Windows/NSIS-only; the
+  production pubkey and GitHub Releases channel
+  (`https://github.com/shtakan/ai-context-hub`) are live with release `v0.1.0`.
+  See [docs/AUTO-UPDATE-2026-12-14.md](docs/AUTO-UPDATE-2026-12-14.md). Remote
+  pages get no Tauri IPC capability.
 - All four sites are wired and signed in. A session can expire or hit a fresh
   CAPTCHA / 2FA challenge; those must be completed manually.
 - Rust unit tests cover settings normalization, the apply script and updater
@@ -321,9 +320,9 @@ This is intentional: see
 - The DeepSeek login page shows an “unusual environment” warning inside
   WebView2. It can be dismissed and the password form works, but this may change.
 - Updating is Windows/NSIS-only. The production pubkey and GitHub Releases
-  endpoint are configured, but the channel is not published yet: until a GitHub
-  Release with `latest.json` and the installer exists, update checks fail
-  gracefully. The installer is not Authenticode-signed.
+  channel are live: GitHub Release `v0.1.0` provides `latest.json` and the
+  installer, and live update checks were verified on 2026-12-15. The installer
+  is not Authenticode-signed.
 
 ## Next steps
 
@@ -346,14 +345,12 @@ This is intentional: see
    (`data-complete`). Partial bases are still marked `~`/`…`; see
    [docs/GEMINI-PARTIAL-BASE-2026-12-14.md](docs/GEMINI-PARTIAL-BASE-2026-12-14.md)
    and [docs/SELF-TEST-2026-12-14.md](docs/SELF-TEST-2026-12-14.md).
-4. The updater is implemented and verified locally with both the original
-   dev/test key and the production key (2026-12-15); see
+4. The updater is implemented and verified locally and live (2026-12-15); see
    [docs/AUTO-UPDATE-2026-12-14.md](docs/AUTO-UPDATE-2026-12-14.md),
    [docs/VERIFY-AUTO-UPDATE-2026-12-14.md](docs/VERIFY-AUTO-UPDATE-2026-12-14.md)
    and
    [docs/VERIFY-AUTO-UPDATE-2026-12-15.md](docs/VERIFY-AUTO-UPDATE-2026-12-15.md).
-   Production pubkey, public repository `shtakan/ai-context-hub` and the GitHub
-   Releases endpoint are configured. Remaining: publish the first GitHub
-   Release (installer + `latest.json`, tag/version decision), optional
-   Authenticode signing, and live verification against the real endpoint. Do
-   not publish or start release work without a direct owner request.
+   Production pubkey, public repository `shtakan/ai-context-hub`, GitHub Release
+   `v0.1.0` (installer + `latest.json`) and the GitHub Releases endpoint are
+   live. Remaining: optional Authenticode signing and future releases. Do not
+   publish or start release work without a direct owner request.

@@ -1,11 +1,12 @@
 # Автообновление AI Context Hub — 2026-12-14
 
-Статус: **реализовано и проверено локально; production-ключ и endpoint
-настроены, но канал ещё не опубликован**. В `tauri.conf.json` и тестовом
-overlay стоит production pubkey (`09D0D3145E5E52B3`), endpoint —
+Статус: **реализовано, опубликовано и проверено локально и живьём (2026-12-15)**.
+В `tauri.conf.json` и тестовом overlay стоит production pubkey
+(`09D0D3145E5E52B3`), endpoint —
 `https://github.com/shtakan/ai-context-hub/releases/latest/download/latest.json`
 (публичный репозиторий `https://github.com/shtakan/ai-context-hub`).
-Локальный E2E с production-ключом пройден 2026-12-15; см.
+Опубликован GitHub Release `v0.1.0` с установщиком и `latest.json`; живой
+update-check через endpoint пройден. См.
 [VERIFY-AUTO-UPDATE-2026-12-15.md](VERIFY-AUTO-UPDATE-2026-12-15.md).
 История dev/test-ключа — ниже; подробности первой локальной проверки —
 в [VERIFY-AUTO-UPDATE-2026-12-14.md](VERIFY-AUTO-UPDATE-2026-12-14.md).
@@ -154,14 +155,19 @@ npx tauri signer sign --app-version <version> -f <key> --password <password> <se
 Канал — статический HTTPS-манифест `latest.json` + установщик. Endpoint в
 `tauri.conf.json`:
 `https://github.com/shtakan/ai-context-hub/releases/latest/download/latest.json`.
-Публикация **не выполнялась** — GitHub Release с `latest.json` и установщиком
-ещё не создан.
+**Опубликован GitHub Release `v0.1.0`** (2026-12-15, tag `v0.1.0` → `4edaae4`,
+draft=false, prerelease=false) с ассетами:
+
+- `AI.Context.Hub_0.1.0_x64-setup.exe` — 2 136 158 B, SHA-256
+  `0A6EB1EE646DD4336F1210AB8243101F597521BA7528AB52188C1FAA1F0CB13D`
+  (GitHub нормализовал пробелы в имени файла в точки);
+- `latest.json` — 1 359 B, version `0.1.0`.
 
 ```powershell
 node tools/make-latest-json.mjs `
   --version 0.1.0 `
-  --notes "What changed" `
-  --url "https://github.com/shtakan/ai-context-hub/releases/download/v0.1.0/AI%20Context%20Hub_0.1.0_x64-setup.exe" `
+  --notes "AI Context Hub v0.1.0" `
+  --url "https://github.com/shtakan/ai-context-hub/releases/download/v0.1.0/AI.Context.Hub_0.1.0_x64-setup.exe" `
   --signature-file "src-tauri/target/release/bundle/nsis/AI Context Hub_0.1.0_x64-setup.exe.sig" `
   --out latest.json
 ```
@@ -182,21 +188,18 @@ Tauri/minisign-подпись. Пример `latest.json` (static format):
 }
 ```
 
-Порядок для владельца (когда будет прямая команда на релиз):
+Порядок для следующего релиза (только по прямой команде владельца):
 
-1. Решить версию первого релиза (сейчас `0.1.0`; обновить согласованно
-   `tauri.conf.json` / `Cargo.toml` / `package.json`, если нужен bump), собрать
-   с production signing env, получить `.exe` и `.sig`.
+1. Поднять версию согласованно в `tauri.conf.json` / `Cargo.toml` /
+   `package.json`, собрать с production signing env, получить `.exe` и `.sig`.
 2. Сгенерировать `latest.json`, создать GitHub Release в
    `shtakan/ai-context-hub` с тегом и приложить установщик и `latest.json` как
    ассеты. URL в манифесте должен быть прямым HTTPS-URL на артефакт
-   (`releases/download/<tag>/...`); endpoint использует
-   `releases/latest/download/latest.json`, поэтому релиз должен быть
-   опубликован (не draft) и не помечен prerelease.
-3. Первый production-релиз при необходимости распространить установщик
-   вручную: старые локальные сборки с dev-ключом его не примут.
-4. Проверить обновление на чистой копии предыдущей версии с боевым endpoint.
-5. Не публиковать теги/релизы без прямой команды. Понижение версии
+   (`releases/download/<tag>/...`) с учётом нормализации имени файла GitHub;
+   endpoint использует `releases/latest/download/latest.json`, поэтому релиз
+   должен быть опубликован (не draft) и не помечен prerelease.
+3. Проверить обновление на чистой копии предыдущей версии с боевым endpoint.
+4. Не публиковать теги/релизы без прямой команды. Понижение версии
    (`allowDowngrades`) выключено; откат — только выпуском более высокой
    версии со старым кодом.
 
@@ -231,25 +234,41 @@ Tauri/minisign-подпись. Пример `latest.json` (static format):
   v0.1.1`; dry-run `signatureVerified:true`; подмена версии и подписи
   отклонена; полная установка в `C:\Temp\hub-updater-install-test`,
   перезапуск 0.1.1, `available:false`, удаление через `uninstall.exe /S`.
-  Боевой GitHub Releases endpoint не проверялся, пока релиз не опубликован.
+
+## Живая проверка и публикация v0.1.0 (2026-12-15)
+
+- Production-сборка основного конфига владельцем (пароль введён интерактивно):
+  `AI Context Hub_0.1.0_x64-setup.exe` — **2 136 158 B**, SHA-256
+  `0A6EB1EE646DD4336F1210AB8243101F597521BA7528AB52188C1FAA1F0CB13D`;
+  `.sig` 444 B, trusted comment `version:0.1.0`, key id совпадает с
+  production pubkey. Собран `latest.json` 1 359 B.
+- Опубликован GitHub Release `v0.1.0` (2 ассета); `releases/latest/download/latest.json`
+  → 200; скачанный с GitHub установщик совпал по SHA-256 с локальным.
+- Временный baseline 0.0.9 (main config + временный overlay версии, без
+  установки): auto-check `Update v0.1.0`; `hub_check_update` →
+  `{currentVersion:"0.0.9", available:true, version:"0.1.0"}`; dry-run →
+  `{version:"0.1.0", bytes:2136158, signatureVerified:true}`.
+- Сборка 0.1.0: `hub_check_update` → `{currentVersion:"0.1.0",
+  available:false}`. Временные каталоги, серверы, профили и процессы удалены.
+  Протокол: [VERIFY-AUTO-UPDATE-2026-12-15.md](VERIFY-AUTO-UPDATE-2026-12-15.md).
 
 ## Ограничения
 
 - **Windows-only:** NSIS, WebView2 и Windows-ветка установки updater;
   MSI, ARM64 и другие ОС не настраивались и не проверялись.
-- **Нет опубликованного канала:** endpoint настроен на GitHub Releases
-  (`https://github.com/shtakan/ai-context-hub/releases/latest/download/latest.json`),
-  но релиза с `latest.json` и установщиком ещё нет. В обычной сборке проверка
-  обновления будет тихо завершаться ошибкой при автопроверке / `Update failed`
-  при ручной, пока релиз не опубликован. Офлайн-запуск не ломается.
-- **Нет Authenticode:** production minisign-ключ настроен и проверен
-  локально; подпись Tauri/minisign защищает целостность и подлинность
-  обновления, но установщик не подписан сертификатом Windows, поэтому
-  SmartScreen может предупреждать при первой установке. Кода подписи
-  Authenticode и MSI нет.
-- **Нет публикации/тегов/бампа версии:** версия остаётся `0.1.0`; тестовый
-  0.1.1 собирался только через временный overlay `{"version":"0.1.1"}` в
-  `C:\Temp` (удалён).
+- **Опубликованный канал:** GitHub Release `v0.1.0` с `latest.json` и
+  установщиком доступен через
+  `https://github.com/shtakan/ai-context-hub/releases/latest/download/latest.json`;
+  живая проверка обновления пройдена 2026-12-15. Офлайн-запуск не ломается
+  (ошибка автопроверки тихая, ручная — `Update failed`).
+- **Нет Authenticode:** production minisign-ключ настроен и проверен;
+  подпись Tauri/minisign защищает целостность и подлинность обновления, но
+  установщик не подписан сертификатом Windows, поэтому SmartScreen может
+  предупреждать при первой установке. Кода подписи Authenticode и MSI нет.
+- **Версия и тег:** опубликован `v0.1.0` (tag `v0.1.0` → `4edaae4`), версия
+  остаётся `0.1.0`; тестовый 0.1.1 собирался только через временный overlay
+  `{"version":"0.1.1"}` в `C:\Temp` (удалён). Следующий bump/тег/релиз — только
+  по прямой команде.
 - **Автопроверка** выполняется один раз при старте панели (через 2.5 с) и
   вручную; периодического опроса, каналов beta/stable и staged rollout нет.
 - **Прогресс** идёт только в `hubbar`; окно настроек этапа A не менялось.

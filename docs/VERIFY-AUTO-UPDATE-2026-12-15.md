@@ -1,9 +1,9 @@
 # Проверка автообновления с production-ключом — 2026-12-15
 
-Статус: **локальный E2E PASS; публикация не выполнялась**.
-Проверен тот же код обновления, что и 2026-12-14, но с production-ключом
-(`09D0D3145E5E52B3`) и production pubkey в основном конфиге и тестовом
-overlay. Боевой GitHub Releases endpoint не проверялся: релиза ещё нет.
+Статус: **локальный E2E PASS; GitHub Release `v0.1.0` опубликован, живой
+endpoint проверен — PASS (2026-12-15)**. Проверен тот же код обновления, что и
+2026-12-14, но с production-ключом (`09D0D3145E5E52B3`) и production pubkey в
+основном конфиге и тестовом overlay.
 
 ## Что настроено
 
@@ -61,10 +61,28 @@ CDP `127.0.0.1:9335`, локальный HTTP-сервер `127.0.0.1:8790`.
 репозитория; в git — только публичный ключ. Рабочее дерево hub после
 коммитов `d6a12a1` чистое.
 
+## Публикация и живая проверка v0.1.0 (2026-12-15)
+
+- Production-сборка основного конфига владельцем (пароль введён интерактивно):
+  `AI Context Hub_0.1.0_x64-setup.exe` — 2 136 158 B, SHA-256
+  `0A6EB1EE646DD4336F1210AB8243101F597521BA7528AB52188C1FAA1F0CB13D`,
+  `.sig` 444 B (`version:0.1.0`, key id `09D0D3145E5E52B3`).
+- Тег `v0.1.0` → `4edaae4`; GitHub Release `v0.1.0` (draft=false,
+  prerelease=false) с ассетами `AI.Context.Hub_0.1.0_x64-setup.exe`
+  (2 136 158 B; GitHub заменил пробелы в имени на точки) и `latest.json`
+  (1 359 B).
+- `https://github.com/shtakan/ai-context-hub/releases/latest/download/latest.json`
+  → 200, version `0.1.0`, URL ассета доступен; скачанный установщик совпал по
+  SHA-256 с локальным.
+- Временный baseline 0.0.9 (main config + временный overlay версии, без
+  установки): auto-check `Update v0.1.0`; `hub_check_update` →
+  `{currentVersion:"0.0.9", available:true, version:"0.1.0"}`; dry-run
+  загрузка → `{version:"0.1.0", bytes:2136158, signatureVerified:true}`.
+- Сборка 0.1.0: `hub_check_update` → `{currentVersion:"0.1.0",
+  available:false}`. Временные каталоги, серверы, профили и процессы удалены.
+
 ## Что осталось
 
-- Опубликовать первый GitHub Release (`latest.json` + установщик + тег) и
-  проверить обновление через боевой endpoint `releases/latest/download/...`;
-  только по прямой команде владельца.
-- Решить версию первого релиза (`0.1.0` или bump) и при необходимости
-  подписать установщик Authenticode.
+- Решение по Authenticode-подписи установщика.
+- Следующие релизы (bump/тег/сборка/публикация) — только по прямой команде
+  владельца.
