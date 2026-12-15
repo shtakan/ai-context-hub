@@ -32,7 +32,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEYyQTMxNUI2Qjc5NzVCMEYKUldRUFc1ZTN0aFdqOHFyS3BWNVljTVZlNEVObmNndFJObGM2SGhjajRxQmJ5TFRGNSs5TWNvMlgK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDA5RDBEMzE0NUU1RTUyQjMKUldTelVsNWVGTlBRQ2FKZ0dWOGpUMGkvNlVuRndzZlNaUjU3eWR6eStUcnpHc2hmWGJNNVhrV0gK",
       "endpoints": [
         "https://updates.example.invalid/ai-context-hub/latest.json"
       ],
