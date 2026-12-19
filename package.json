@@ -1,6 +1,6 @@
 {
   "name": "ai-context-hub",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Spike: one Tauri window with tabs for ChatGPT, Claude, Gemini and DeepSeek plus a shared context badge.",
   "type": "commonjs",

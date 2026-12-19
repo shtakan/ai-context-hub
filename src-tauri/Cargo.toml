@@ -1,6 +1,6 @@
 [package]
 name = "ai-context-hub"
-version = "0.1.0"
+version = "0.1.1"
 description = "Spike: one Tauri window with tabs for four AI chat sites"
 authors = ["shtakan"]
 edition = "2021"
