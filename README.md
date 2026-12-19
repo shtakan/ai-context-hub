@@ -36,10 +36,12 @@ candidate.
   public key (key id `09D0D3145E5E52B3`) and the GitHub Releases endpoint
   (`https://github.com/shtakan/ai-context-hub/releases/latest/download/latest.json`)
   are configured; a local end-to-end check with a production-key-signed build
-  passed on 2026-12-15, and GitHub Release `v0.1.0` (installer + `latest.json`)
-  is published and verified live. See
-  [docs/AUTO-UPDATE-2026-12-14.md](docs/AUTO-UPDATE-2026-12-14.md) and
-  [docs/VERIFY-AUTO-UPDATE-2026-12-15.md](docs/VERIFY-AUTO-UPDATE-2026-12-15.md).
+  passed on 2026-12-15, and GitHub Release `v0.1.1` (new icon; installer +
+  `latest.json`) is published and verified live (2026-12-19). See
+  [docs/AUTO-UPDATE-2026-12-14.md](docs/AUTO-UPDATE-2026-12-14.md),
+  [docs/VERIFY-AUTO-UPDATE-2026-12-15.md](docs/VERIFY-AUTO-UPDATE-2026-12-15.md)
+  and
+  [docs/VERIFY-AUTO-UPDATE-2026-12-19.md](docs/VERIFY-AUTO-UPDATE-2026-12-19.md).
 - Gemini partial bases are marked in the top bar: `…` for a tiny base and
   `~12.0%` for a partial base. A hub-only loader flag forces the overlay
   fallback on short visible chats, so older turns load on the first entry.
@@ -91,7 +93,7 @@ candidate.
   a new tokenizer.
 - No Authenticode code signing or MSI yet. Updating is Windows/NSIS-only; the
   production pubkey and GitHub Releases channel
-  (`https://github.com/shtakan/ai-context-hub`) are live with release `v0.1.0`.
+  (`https://github.com/shtakan/ai-context-hub`) are live with release `v0.1.1`.
   See [docs/AUTO-UPDATE-2026-12-14.md](docs/AUTO-UPDATE-2026-12-14.md). Remote
   pages get no Tauri IPC capability.
 - All four sites are wired and signed in. A session can expire or hit a fresh
@@ -174,7 +176,16 @@ The private key and its password stay outside the repository in the owner's
 secure storage and must never be committed. `node tools/make-latest-json.mjs`
 builds `latest.json` from the `.sig` file. Full guide and local test recipes:
 [docs/AUTO-UPDATE-2026-12-14.md](docs/AUTO-UPDATE-2026-12-14.md) and
-[docs/VERIFY-AUTO-UPDATE-2026-12-15.md](docs/VERIFY-AUTO-UPDATE-2026-12-15.md).
+[docs/VERIFY-AUTO-UPDATE-2026-12-15.md](docs/VERIFY-AUTO-UPDATE-2026-12-15.md)
+(with the v0.1.1 release check in
+[docs/VERIFY-AUTO-UPDATE-2026-12-19.md](docs/VERIFY-AUTO-UPDATE-2026-12-19.md)).
+
+App icons: the source image is `src-tauri/icons/icon-source.png`. Regenerate the
+desktop set with `npx tauri icon src-tauri/icons/icon-source.png --output <temp-dir>`
+and copy `32x32.png`, `128x128.png`, `128x128@2x.png`, `icon.ico` and `icon.png`
+into `src-tauri/icons/`. `bundle.windows.nsis.installerIcon` and
+`uninstallerIcon` point at `icons/icon.ico`, so the NSIS installer and
+uninstaller also carry the new icon.
 
 ## How it works
 
@@ -320,9 +331,9 @@ This is intentional: see
 - The DeepSeek login page shows an “unusual environment” warning inside
   WebView2. It can be dismissed and the password form works, but this may change.
 - Updating is Windows/NSIS-only. The production pubkey and GitHub Releases
-  channel are live: GitHub Release `v0.1.0` provides `latest.json` and the
-  installer, and live update checks were verified on 2026-12-15. The installer
-  is not Authenticode-signed.
+  channel are live: GitHub Release `v0.1.1` provides `latest.json` and the
+  installer (verified live on 2026-12-19; first release `v0.1.0` verified on
+  2026-12-15). The installer is not Authenticode-signed.
 
 ## Next steps
 
@@ -351,6 +362,8 @@ This is intentional: see
    and
    [docs/VERIFY-AUTO-UPDATE-2026-12-15.md](docs/VERIFY-AUTO-UPDATE-2026-12-15.md).
    Production pubkey, public repository `shtakan/ai-context-hub`, GitHub Release
-   `v0.1.0` (installer + `latest.json`) and the GitHub Releases endpoint are
-   live. Remaining: optional Authenticode signing and future releases. Do not
-   publish or start release work without a direct owner request.
+   `v0.1.1` (installer + `latest.json`, published 2026-12-19; see
+   [docs/VERIFY-AUTO-UPDATE-2026-12-19.md](docs/VERIFY-AUTO-UPDATE-2026-12-19.md))
+   and the GitHub Releases endpoint are live. Remaining: optional Authenticode
+   signing and future releases. Do not publish or start release work without a
+   direct owner request.

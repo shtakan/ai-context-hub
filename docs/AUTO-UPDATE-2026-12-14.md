@@ -1,12 +1,15 @@
 # Автообновление AI Context Hub — 2026-12-14
 
-Статус: **реализовано, опубликовано и проверено локально и живьём (2026-12-15)**.
+Статус: **реализовано, опубликовано и проверено локально и живьём (2026-12-15);
+текущий релиз — v0.1.1 (2026-12-19, новая иконка, подписанная сборка).**
 В `tauri.conf.json` и тестовом overlay стоит production pubkey
 (`09D0D3145E5E52B3`), endpoint —
 `https://github.com/shtakan/ai-context-hub/releases/latest/download/latest.json`
 (публичный репозиторий `https://github.com/shtakan/ai-context-hub`).
-Опубликован GitHub Release `v0.1.0` с установщиком и `latest.json`; живой
-update-check через endpoint пройден. См.
+Опубликован GitHub Release `v0.1.1` с установщиком и `latest.json`; живой
+endpoint и подпись проверены 2026-12-19. Первый production-релиз `v0.1.0`
+опубликован и проверен живьём 2026-12-15. См.
+[VERIFY-AUTO-UPDATE-2026-12-19.md](VERIFY-AUTO-UPDATE-2026-12-19.md) и
 [VERIFY-AUTO-UPDATE-2026-12-15.md](VERIFY-AUTO-UPDATE-2026-12-15.md).
 История dev/test-ключа — ниже; подробности первой локальной проверки —
 в [VERIFY-AUTO-UPDATE-2026-12-14.md](VERIFY-AUTO-UPDATE-2026-12-14.md).
@@ -40,8 +43,10 @@ update-check через endpoint пройден. См.
 - **Конфиг `src-tauri/tauri.conf.json`:**
   - `bundle.active: true`, `bundle.targets: ["nsis"]`,
     `bundle.createUpdaterArtifacts: true`,
-    `bundle.windows.nsis.installMode: "currentUser"` — установщик NSIS на
-    пользователя, без admin и без `C:\Program Files`.
+    `bundle.windows.nsis.installMode: "currentUser"`,
+    `bundle.windows.nsis.installerIcon` и `uninstallerIcon` = `icons/icon.ico`
+    (с 2026-12-19 установщик и деинсталлятор используют иконку приложения) —
+    установщик NSIS на пользователя, без admin и без `C:\Program Files`.
   - `plugins.updater`: `pubkey` (production, key id `09D0D3145E5E52B3`, см.
     ниже), `endpoints`:
     `["https://github.com/shtakan/ai-context-hub/releases/latest/download/latest.json"]`,
@@ -122,7 +127,7 @@ dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEYyQTMxNUI2Qjc5NzVCMEYKUldR
 использует из `%LOCALAPPDATA%\tauri\NSIS` (`makensis.exe`).
 
 ```powershell
-# Версия берётся из src-tauri/tauri.conf.json (сейчас 0.1.0);
+# Версия берётся из src-tauri/tauri.conf.json (сейчас 0.1.1);
 # перед релизом поднять её согласованно (tauri.conf.json / Cargo.toml / package.json).
 $env:TAURI_SIGNING_PRIVATE_KEY = 'C:\secure\ai-context-hub.key'   # путь или содержимое ключа
 $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = '<пароль ключа>'
@@ -155,22 +160,26 @@ npx tauri signer sign --app-version <version> -f <key> --password <password> <se
 Канал — статический HTTPS-манифест `latest.json` + установщик. Endpoint в
 `tauri.conf.json`:
 `https://github.com/shtakan/ai-context-hub/releases/latest/download/latest.json`.
-**Опубликован GitHub Release `v0.1.0`** (2026-12-15, tag `v0.1.0` → `4edaae4`,
-draft=false, prerelease=false) с ассетами:
+**Текущий опубликованный релиз — GitHub Release `v0.1.1`** (2026-12-19, tag
+`v0.1.1` → `621c60d`, draft=false, prerelease=false, latest=true) с ассетами:
 
-- `AI.Context.Hub_0.1.0_x64-setup.exe` — 2 136 158 B, SHA-256
-  `0A6EB1EE646DD4336F1210AB8243101F597521BA7528AB52188C1FAA1F0CB13D`
-  (GitHub нормализовал пробелы в имени файла в точки);
-- `latest.json` — 1 359 B, version `0.1.0`.
+- `AI.Context.Hub_0.1.1_x64-setup.exe` — 2 180 434 B, SHA-256
+  `5FA50AF17655C8BF396A25C68CD400655345EFE31972E96C0E9DB4A1468C8C4E`
+  (новая иконка; GitHub нормализовал пробелы в имени файла в точки);
+- `latest.json` — 1 423 B, version `0.1.1`.
 
 ```powershell
 node tools/make-latest-json.mjs `
-  --version 0.1.0 `
-  --notes "AI Context Hub v0.1.0" `
-  --url "https://github.com/shtakan/ai-context-hub/releases/download/v0.1.0/AI.Context.Hub_0.1.0_x64-setup.exe" `
-  --signature-file "src-tauri/target/release/bundle/nsis/AI Context Hub_0.1.0_x64-setup.exe.sig" `
+  --version 0.1.1 `
+  --notes "AI Context Hub v0.1.1: new app icon, installer/uninstaller icon, signed updater build" `
+  --url "https://github.com/shtakan/ai-context-hub/releases/download/v0.1.1/AI.Context.Hub_0.1.1_x64-setup.exe" `
+  --signature-file "src-tauri/target/release/bundle/nsis/AI Context Hub_0.1.1_x64-setup.exe.sig" `
   --out latest.json
 ```
+
+Первый production-релиз `v0.1.0` (2026-12-15, tag `v0.1.0` → `4edaae4`,
+`AI.Context.Hub_0.1.0_x64-setup.exe` 2 136 158 B, `latest.json` 1 359 B) остаётся
+доступным как предыдущий GitHub Release.
 
 Инструмент отклонит `http://` (кроме `127.0.0.1`/`localhost` с
 `--allow-local-http`), невалидную версию/URL и файл подписи, не похожий на
@@ -252,22 +261,41 @@ Tauri/minisign-подпись. Пример `latest.json` (static format):
   available:false}`. Временные каталоги, серверы, профили и процессы удалены.
   Протокол: [VERIFY-AUTO-UPDATE-2026-12-15.md](VERIFY-AUTO-UPDATE-2026-12-15.md).
 
+### Публикация v0.1.1 (2026-12-19)
+
+- Новая иконка: `src-tauri/icons/icon-source.png` → `npx tauri icon` →
+  `src-tauri/icons/*` (`b47e446`, `5c5ccf8`); `installerIcon`/`uninstallerIcon`
+  в `tauri.conf.json` (`c7355f5`). Версия 0.1.1 (`621c60d`); `npm run check`,
+  `cargo test --lib` 11/11 — OK.
+- Владелец собрал подписанный установщик с production-ключом (пароль вводился
+  скрыто): `AI Context Hub_0.1.1_x64-setup.exe` 2 180 434 B / SHA-256
+  `5FA50AF17655C8BF396A25C68CD400655345EFE31972E96C0E9DB4A1468C8C4E`,
+  `.sig` 444 B, `version:0.1.1`, key id `09D0D3145E5E52B3`; основная и global
+  подписи проверены — valid.
+- `latest.json` 1 423 B; GitHub Release `v0.1.1` (latest) с установщиком и
+  манифестом; живой endpoint вернул HTTP 200, version `0.1.1`, подпись
+  совпала с `.sig`, скачанный `.exe` совпал по размеру и SHA-256.
+- Живой E2E автообновления 0.1.0 → 0.1.1 не выполнялся (проверены подпись,
+  манифест, ассеты и endpoint). Протокол:
+  [VERIFY-AUTO-UPDATE-2026-12-19.md](VERIFY-AUTO-UPDATE-2026-12-19.md).
+
 ## Ограничения
 
 - **Windows-only:** NSIS, WebView2 и Windows-ветка установки updater;
   MSI, ARM64 и другие ОС не настраивались и не проверялись.
-- **Опубликованный канал:** GitHub Release `v0.1.0` с `latest.json` и
+- **Опубликованный канал:** GitHub Release `v0.1.1` с `latest.json` и
   установщиком доступен через
   `https://github.com/shtakan/ai-context-hub/releases/latest/download/latest.json`;
-  живая проверка обновления пройдена 2026-12-15. Офлайн-запуск не ломается
-  (ошибка автопроверки тихая, ручная — `Update failed`).
+  живой endpoint, подпись и ассеты проверены 2026-12-19, живой E2E обновления
+  0.0.9 → 0.1.0 пройден 2026-12-15. Офлайн-запуск не ломается (ошибка
+  автопроверки тихая, ручная — `Update failed`).
 - **Нет Authenticode:** production minisign-ключ настроен и проверен;
   подпись Tauri/minisign защищает целостность и подлинность обновления, но
   установщик не подписан сертификатом Windows, поэтому SmartScreen может
   предупреждать при первой установке. Кода подписи Authenticode и MSI нет.
-- **Версия и тег:** опубликован `v0.1.0` (tag `v0.1.0` → `4edaae4`), версия
-  остаётся `0.1.0`; тестовый 0.1.1 собирался только через временный overlay
-  `{"version":"0.1.1"}` в `C:\Temp` (удалён). Следующий bump/тег/релиз — только
+- **Версия и тег:** текущий опубликованный релиз — `v0.1.1` (tag `v0.1.1` →
+  `621c60d`), версия в репозитории — `0.1.1`; предыдущий `v0.1.0` (tag
+  `v0.1.0` → `4edaae4`) остаётся доступным. Следующий bump/тег/релиз — только
   по прямой команде.
 - **Автопроверка** выполняется один раз при старте панели (через 2.5 с) и
   вручную; периодического опроса, каналов beta/stable и staged rollout нет.
@@ -302,3 +330,5 @@ Tauri/minisign-подпись. Пример `latest.json` (static format):
   (dev/test-ключ).
 - `docs/VERIFY-AUTO-UPDATE-2026-12-15.md` — локальная проверка
   production-ключа.
+- `docs/VERIFY-AUTO-UPDATE-2026-12-19.md` — сборка, подпись, публикация и
+  живая проверка v0.1.1 (новая иконка).
