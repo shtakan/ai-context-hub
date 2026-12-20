@@ -50,7 +50,8 @@ candidate.
   `latest.json`) is published and verified live (2026-12-20). See
   [docs/AUTO-UPDATE-2026-12-14.md](docs/AUTO-UPDATE-2026-12-14.md),
   [docs/VERIFY-AUTO-UPDATE-2026-12-15.md](docs/VERIFY-AUTO-UPDATE-2026-12-15.md),
-  [docs/VERIFY-AUTO-UPDATE-2026-12-19.md](docs/VERIFY-AUTO-UPDATE-2026-12-19.md)
+  [docs/VERIFY-AUTO-UPDATE-2026-12-19.md](docs/VERIFY-AUTO-UPDATE-2026-12-19.md),
+  [docs/VERIFY-AUTO-UPDATE-2026-12-20.md](docs/VERIFY-AUTO-UPDATE-2026-12-20.md)
   and [docs/EXPORT-2026-12-20.md](docs/EXPORT-2026-12-20.md).
 - Gemini partial bases are marked in the top bar: `…` for a tiny base and
   `~12.0%` for a partial base. A hub-only loader flag forces the overlay
