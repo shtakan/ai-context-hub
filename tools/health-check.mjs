@@ -41,7 +41,7 @@ function checkStatic() {
   }
   const bundle = fs.readFileSync(BUNDLE, 'utf8');
   pass('bundle', path.relative(ROOT, BUNDLE) + ' ' + mb(Buffer.byteLength(bundle)));
-  const markers = ['platform: claude', 'platform: gemini', 'platform: deepseek', 'content.js', 'hub/spa-watch.js'];
+  const markers = ['platform: claude', 'platform: gemini', 'platform: deepseek', 'content.js', 'hub/spa-watch.js', 'pake-settings'];
   const missing = markers.filter((marker) => bundle.indexOf(marker) === -1);
   if (missing.length) fail('bundle markers', missing.join(', '));
   else pass('bundle markers', markers.length + ' present');

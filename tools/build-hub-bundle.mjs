@@ -121,6 +121,146 @@ for (const platform of PLATFORMS) {
 bundle += section('content.js', read('content.js'));
 bundle += section('hub/spa-watch.js', read('../hub/spa-watch.js'));
 
+// Embedded extension options page (manual export MD/JSON/TXT, archive,
+// diagnostics, extension settings). Auto-export and the PDF print button are
+// hidden here: hub owns auto-export globally in its local Settings window, and
+// the extension print page is not available in the hub shell.
+function inlineForHtml(code) {
+  return code.split('</script').join('<\\/script');
+}
+
+let optionsHtml = read('options/options.html');
+optionsHtml = optionsHtml.replace(
+  '<link rel="stylesheet" href="options.css">',
+  function () { return '<style>\n' + read('options/options.css') + '\n</style>'; }
+);
+optionsHtml = optionsHtml.replace(
+  '<script src="../options.js"></script>',
+  function () {
+    return '<script>\n' + inlineForHtml(read('polyfill.js')) + '\n</script>\n<script>\n' + inlineForHtml(read('options.js')) + '\n</script>';
+  }
+);
+optionsHtml = optionsHtml.replace(
+  '<head>',
+  '<head>\n<script>window.__AI_CM_OPTIONS_FRAME__=true;</script>\n<style>#auto-export-section{display:none!important}#export-pdf{display:none!important}#export-history-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}</style>'
+);
+
+bundle += section('pake-settings', `
+(function () {
+  var OPTIONS_HTML = ${JSON.stringify(optionsHtml)};
+  var overlay = null;
+
+  function closeOptions() {
+    try { document.removeEventListener('keydown', onKeyDown); } catch (e) {}
+    if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    overlay = null;
+  }
+
+  function onKeyDown(ev) {
+    if (ev && ev.key === 'Escape') closeOptions();
+  }
+
+  // Some sites (e.g. Google CSP strict-dynamic + nonce) block inline scripts
+  // in srcdoc iframes without the page nonce; copy it when present.
+  function getCspNonce() {
+    try {
+      var list = document.querySelectorAll('script[nonce]');
+      for (var i = 0; i < list.length; i++) {
+        var n = list[i].nonce || list[i].getAttribute('nonce');
+        if (n) return String(n);
+      }
+    } catch (e) {}
+    return '';
+  }
+
+  function applyCspNonce(html, nonce) {
+    if (!nonce) return html;
+    var attr = String(nonce).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+    return html.split('<script>').join('<script nonce="' + attr + '">');
+  }
+
+  function focusExportSection(frame) {
+    try {
+      var doc = frame.contentDocument;
+      if (!doc) return;
+      var adv = doc.getElementById('advanced-section');
+      if (adv) adv.open = true;
+      var target = doc.getElementById('export-history-grid');
+      if (target && target.scrollIntoView) target.scrollIntoView({ block: 'center' });
+    } catch (e) {}
+  }
+
+  function openOptions(section) {
+    if (overlay) {
+      if (section === 'export' && overlay.__frame) focusExportSection(overlay.__frame);
+      return;
+    }
+    if (!document.body) { document.addEventListener('DOMContentLoaded', function () { openOptions(section); }); return; }
+    overlay = document.createElement('div');
+    overlay.id = 'ai-cm-options-overlay';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:rgba(17,24,39,.55);display:flex;align-items:center;justify-content:center;padding:24px;';
+
+    var frame = document.createElement('iframe');
+    frame.setAttribute('title', 'AI Context Monitor - options');
+    frame.style.cssText = 'width:440px;max-width:96vw;height:min(800px,92vh);border:0;border-radius:14px;background:#fff;box-shadow:0 20px 60px rgba(0,0,0,.35);';
+    frame.addEventListener('load', function () { bindFrame(frame); if (section === 'export') focusExportSection(frame); });
+    frame.srcdoc = applyCspNonce(OPTIONS_HTML, getCspNonce());
+    overlay.__frame = frame;
+
+    var close = document.createElement('button');
+    close.type = 'button';
+    close.setAttribute('aria-label', 'Close settings');
+    close.textContent = '✕';
+    close.style.cssText = 'position:absolute;top:14px;right:14px;width:36px;height:36px;border-radius:50%;border:0;background:#fff;color:#111827;font-size:18px;line-height:1;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.2);';
+    close.addEventListener('click', closeOptions);
+
+    overlay.addEventListener('click', function (ev) { if (ev.target === overlay) closeOptions(); });
+    overlay.appendChild(frame);
+    overlay.appendChild(close);
+    document.body.appendChild(overlay);
+    document.addEventListener('keydown', onKeyDown);
+  }
+
+  window.__aiCmOpenOptions = openOptions;
+  window.__aiCmCloseOptions = closeOptions;
+
+  function bindFrame(frame) {
+    try {
+      var doc = frame.contentDocument;
+      if (!doc) return;
+      if (!frame.__aiCmKeysBound) {
+        frame.__aiCmKeysBound = true;
+        doc.addEventListener('keydown', function (ev) {
+          if (ev.key === 'Escape') { ev.preventDefault(); closeOptions(); }
+        }, true);
+      }
+    } catch (e) {}
+  }
+
+  function addSettingsButton() {
+    var panel = document.getElementById('ai-widget-panel');
+    if (!panel) return;
+    if (!panel.querySelector('.ai-cm-settings-btn')) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ai-cm-btn ai-cm-settings-btn';
+      btn.textContent = '⚙ Настройки и экспорт';
+      btn.style.cssText = 'margin-top:8px;width:100%;';
+      btn.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        openOptions('export');
+      });
+      panel.appendChild(btn);
+    }
+  }
+
+  function start() { setInterval(addSettingsButton, 1000); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+})();
+`);
+
 fs.writeFileSync(OUT, bundle, 'utf8');
 const size = fs.statSync(OUT).size;
 console.log('built', path.relative(ROOT, OUT), (size / 1024 / 1024).toFixed(2) + ' MB');

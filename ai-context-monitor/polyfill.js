@@ -60,7 +60,51 @@ if (typeof window.__aiCmSetDebugLogs === 'undefined') {
   window.chrome.runtime.lastError = null;
 
   // РћС‚РїСЂР°РІРєР° СЃРѕРѕР±С‰РµРЅРёР№ РјРµР¶РґСѓ С„РѕРЅРѕРІС‹Рј СЃРµСЂРІРёСЃРѕРј Рё СЃС‚СЂР°РЅРёС†РµР№
+  // Options iframe bridge: srcdoc iframe has its own JS realm/polyfill, so
+  // forward runtime messages to the parent content script (manual export,
+  // diagnostics, stats in the embedded options page).
+  if (typeof window !== 'undefined' && window.__AI_CM_OPTIONS_FRAME__ !== true) {
+    try {
+      window.addEventListener('message', function(ev) {
+        var d = ev && ev.data;
+        if (!d || d.__aiCmMsgRequest !== 1) return;
+        try {
+          window.chrome.runtime.sendMessage(d.message, function(response) {
+            try { ev.source.postMessage({ __aiCmMsgResponse: 1, id: d.id, response: response }, '*'); } catch (e) {}
+          });
+        } catch (e) {
+          try { ev.source.postMessage({ __aiCmMsgResponse: 1, id: d.id }, '*'); } catch (e2) {}
+        }
+      });
+    } catch (e) {}
+  }
+
   window.chrome.runtime.sendMessage = function(message, callback) {
+    if (window.__AI_CM_OPTIONS_FRAME__ === true && window.parent && window.parent !== window) {
+      return new Promise(function(resolve) {
+        var id = 'm' + Date.now() + '_' + Math.random().toString(36).slice(2);
+        var done = false;
+        var onMsg = function(ev) {
+          var d = ev && ev.data;
+          if (!d || d.__aiCmMsgResponse !== 1 || d.id !== id) return;
+          finish(d.response);
+        };
+        var finish = function(response) {
+          if (done) return;
+          done = true;
+          try { window.removeEventListener('message', onMsg); } catch (e) {}
+          if (callback) callback(response);
+          resolve(response);
+        };
+        window.addEventListener('message', onMsg);
+        try {
+          window.parent.postMessage({ __aiCmMsgRequest: 1, id: id, message: message }, '*');
+        } catch (e) {
+          finish(undefined);
+        }
+        setTimeout(function() { finish(undefined); }, 30000);
+      });
+    }
     return new Promise(function(resolve) {
       var responded = false;
       var sender = { id: 'pake-ai-context-monitor', tab: { id: 1 } };
@@ -73,10 +117,11 @@ if (typeof window.__aiCmSetDebugLogs === 'undefined') {
         }
       };
 
+      var asyncResponse = false;
       var listeners = messageListeners.slice();
       listeners.forEach(function(listener) {
         try {
-          listener(message, sender, sendResponse);
+          if (listener(message, sender, sendResponse) === true) asyncResponse = true;
         } catch (e) {
           console.error('[AI CM Polyfill] РћС€РёР±РєР° РѕР±СЂР°Р±РѕС‚С‡РёРєР°:', e);
         }
@@ -89,7 +134,7 @@ if (typeof window.__aiCmSetDebugLogs === 'undefined') {
             if (callback) callback();
             resolve();
           }
-        }, 10);
+        }, asyncResponse ? 30000 : 10);
       }
     });
   };
@@ -130,7 +175,11 @@ if (typeof window.__aiCmSetDebugLogs === 'undefined') {
         var defaults = {
           showWidget: true,
           showBadge: true,
-          enabled: true
+          enabled: true,
+          aiCmAutoExport: false,
+          aiCmAutoExportPct: 90,
+          aiCmAutoExportFmt: 'txt',
+          aiCmIncludeHiddenInExport: false
           // ai_cm_safe_pct_<site> РќР• Р·Р°РґР°С‘Рј: РєР°Рє Рё РІ Chrome, РїРѕСЂРѕРі РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ
           // РЅРµ Р·Р°РґР°РЅ (100% РѕРєРЅР°), РїРѕРєР° РїРѕР»СЊР·РѕРІР°С‚РµР»СЊ СЃР°Рј РЅРµ РІС‹СЃС‚Р°РІРёС‚ РµРіРѕ РІ РїР°РЅРµР»Рё.
         };

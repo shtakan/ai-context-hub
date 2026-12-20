@@ -188,6 +188,34 @@
       <p class="hint">Sets the Gemini account limit used as the automatic limit: Free 32K, AI Plus 128K, AI Pro and Ultra 1M. Auto leaves the plan unknown and uses the default 128K threshold.</p>
     </section>
 
+    <section class="card">
+      <h2>Export</h2>
+      <div class="rows">
+        <label class="check" for="export-enabled">
+          <input id="export-enabled" type="checkbox">
+          <span>
+            <strong>Auto-export chat at threshold</strong>
+            <small>Once per chat; saves a file to Downloads in the chosen format across all four tabs.</small>
+          </span>
+        </label>
+        <div class="zones">
+          <label class="inline" for="export-pct">
+            <span>Threshold, %</span>
+            <input id="export-pct" type="number" min="1" max="100" step="1" inputmode="numeric">
+          </label>
+          <label class="inline" for="export-fmt">
+            <span>Format</span>
+            <select id="export-fmt">
+              <option value="txt">txt</option>
+              <option value="md">md</option>
+              <option value="json">json</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <p class="hint">Manual export of the current chat (MD / JSON / TXT) and other extension options are in the export button on the top bar.</p>
+    </section>
+
     <footer class="foot">
       <span id="status" class="status" role="status"></span>
       <button id="defaults" type="button" class="ghost">Defaults</button>
@@ -216,7 +244,10 @@
         warnPct: 50,
         criticalPct: 80,
         showWidget: true,
-        geminiPlan: 'auto'
+        geminiPlan: 'auto',
+        exportEnabled: false,
+        exportPct: 90,
+        exportFmt: 'txt'
       };
 
       var modelRows = document.getElementById('model-rows');
@@ -225,6 +256,9 @@
       var criticalEl = document.getElementById('critical');
       var showEl = document.getElementById('show-widget');
       var planEl = document.getElementById('gemini-plan');
+      var exportEnabledEl = document.getElementById('export-enabled');
+      var exportPctEl = document.getElementById('export-pct');
+      var exportFmtEl = document.getElementById('export-fmt');
       var statusEl = document.getElementById('status');
       var saveEl = document.getElementById('save');
 
@@ -303,6 +337,11 @@
         var plan = settings.geminiPlan || 'auto';
         planEl.value = plan;
         if (planEl.value !== plan) planEl.value = 'auto';
+        exportEnabledEl.checked = settings.exportEnabled === true;
+        exportPctEl.value = settings.exportPct == null ? '90' : String(settings.exportPct);
+        var exportFmt = settings.exportFmt || 'txt';
+        exportFmtEl.value = exportFmt;
+        if (exportFmtEl.value !== exportFmt) exportFmtEl.value = 'txt';
       }
 
       function collect() {
@@ -329,6 +368,17 @@
           return null;
         }
 
+        var exportPct = Number(exportPctEl.value);
+        if (!Number.isInteger(exportPct) || exportPct < 1 || exportPct > 100) {
+          setStatus('Export threshold must be 1–100.', 'error');
+          return null;
+        }
+        var exportFmt = exportFmtEl.value;
+        if (exportFmt !== 'txt' && exportFmt !== 'md' && exportFmt !== 'json') {
+          setStatus('Export format must be txt, md or json.', 'error');
+          return null;
+        }
+
         return {
           version: 1,
           models: models,
@@ -336,7 +386,10 @@
           warnPct: warnPct,
           criticalPct: criticalPct,
           showWidget: showEl.checked,
-          geminiPlan: planEl.value
+          geminiPlan: planEl.value,
+          exportEnabled: exportEnabledEl.checked,
+          exportPct: exportPct,
+          exportFmt: exportFmt
         };
       }
 

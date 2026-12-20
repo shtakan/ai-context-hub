@@ -5,6 +5,8 @@
 //! The shared badge is read from each page by the Rust shell; remote pages get
 //! no Tauri IPC capability.
 
+mod download;
+
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
@@ -31,6 +33,8 @@ const SETTINGS_FILE: &str = "settings.json";
 const BAR_HEIGHT: f64 = 48.0;
 const DEFAULT_WARN_PCT: u16 = 50;
 const DEFAULT_CRITICAL_PCT: u16 = 80;
+const DEFAULT_EXPORT_PCT: u16 = 90;
+const EXPORT_FORMATS: &[&str] = &["txt", "md", "json"];
 const UPDATE_CHECK_TIMEOUT: Duration = Duration::from_secs(15);
 const UPDATE_DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(120);
 const UPDATE_PROGRESS_STEP: u64 = 128 * 1024;
@@ -158,6 +162,12 @@ struct HubSettings {
     critical_pct: u16,
     show_widget: bool,
     gemini_plan: String,
+    /// Auto-export the current chat once the context percentage reaches `export_pct`.
+    export_enabled: bool,
+    /// Auto-export threshold, 1..=100.
+    export_pct: u16,
+    /// Auto-export format: "txt", "md" or "json".
+    export_fmt: String,
 }
 
 impl Default for HubSettings {
@@ -173,6 +183,9 @@ impl Default for HubSettings {
             critical_pct: DEFAULT_CRITICAL_PCT,
             show_widget: true,
             gemini_plan: "auto".to_string(),
+            export_enabled: false,
+            export_pct: DEFAULT_EXPORT_PCT,
+            export_fmt: "txt".to_string(),
         }
     }
 }
@@ -230,6 +243,12 @@ fn normalize_settings(mut settings: HubSettings) -> HubSettings {
     }
     if !GEMINI_PLANS.contains(&settings.gemini_plan.as_str()) {
         settings.gemini_plan = "auto".to_string();
+    }
+    if !(1..=100).contains(&settings.export_pct) {
+        settings.export_pct = DEFAULT_EXPORT_PCT;
+    }
+    if !EXPORT_FORMATS.contains(&settings.export_fmt.as_str()) {
+        settings.export_fmt = "txt".to_string();
     }
     settings
 }
@@ -409,6 +428,12 @@ fn settings_apply_script(settings: &HubSettings, site_id: &str) -> String {
             medium_pct(settings.warn_pct, settings.critical_pct),
             settings.critical_pct
         ]),
+    );
+    local_changes.insert("aiCmAutoExport".to_string(), json!(settings.export_enabled));
+    local_changes.insert("aiCmAutoExportPct".to_string(), json!(settings.export_pct));
+    local_changes.insert(
+        "aiCmAutoExportFmt".to_string(),
+        json!(settings.export_fmt.clone()),
     );
     let sync = Value::Object(sync_changes).to_string();
     let local = Value::Object(local_changes).to_string();
@@ -696,11 +721,13 @@ fn add_site_webview(
             }
         });
 
-    window.add_child(
+    let webview = window.add_child(
         builder,
         LogicalPosition::new(0.0, bar_height),
         LogicalSize::new(width, (height - bar_height).max(1.0)),
-    )
+    )?;
+    download::install(&webview, app);
+    Ok(webview)
 }
 
 fn create_main_window(app: &AppHandle) -> tauri::Result<Window> {
@@ -1063,6 +1090,42 @@ async fn hub_close_settings(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Open the embedded extension options page (manual export, archive,
+/// diagnostics, etc.) inside the active site webview. Only local hub windows
+/// may call this command.
+#[tauri::command]
+async fn hub_open_extension_options(
+    app: AppHandle,
+    webview: tauri::Webview,
+    section: Option<String>,
+) -> Result<(), String> {
+    if !update_caller_allowed(webview.label()) {
+        return Err("not allowed for this webview".to_string());
+    }
+    let active = {
+        let state = app.state::<HubState>();
+        let inner = state
+            .inner
+            .lock()
+            .map_err(|_| "hub state poisoned".to_string())?;
+        inner.active
+    };
+    let Some(def) = site_by_id(active) else {
+        return Err(format!("unknown active site: {active}"));
+    };
+    let Some(site_webview) = app.get_webview(def.webview) else {
+        return Err(format!("missing webview: {}", def.webview));
+    };
+    let section_json = serde_json::to_string(section.as_deref().unwrap_or(""))
+        .map_err(|error| error.to_string())?;
+    let script = format!(
+        "(function(){{try{{if(typeof window.__aiCmOpenOptions==='function'){{window.__aiCmOpenOptions({section_json});return 'ok';}}return 'not-ready';}}catch(e){{return 'error';}}}})()"
+    );
+    site_webview
+        .eval(&script)
+        .map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 async fn hub_switch(app: AppHandle, site: String) -> Result<(), String> {
     let Some(def) = site_by_id(&site) else {
@@ -1147,6 +1210,7 @@ pub fn run() {
             hub_save_settings,
             hub_open_settings,
             hub_close_settings,
+            hub_open_extension_options,
             hub_check_update,
             hub_download_install_update
         ])
@@ -1178,6 +1242,9 @@ mod tests {
         assert_eq!(settings.critical_pct, 80);
         assert!(settings.show_widget);
         assert_eq!(settings.gemini_plan, "auto");
+        assert!(!settings.export_enabled);
+        assert_eq!(settings.export_pct, 90);
+        assert_eq!(settings.export_fmt, "txt");
     }
 
     #[test]
@@ -1191,6 +1258,8 @@ mod tests {
         settings.warn_pct = 80;
         settings.critical_pct = 70;
         settings.gemini_plan = "weird".to_string();
+        settings.export_pct = 0;
+        settings.export_fmt = "pdf".to_string();
         let normalized = normalize_settings(settings);
         assert_eq!(normalized.models.len(), SITES.len());
         assert_eq!(
@@ -1201,6 +1270,8 @@ mod tests {
         assert_eq!(normalized.limit_pct, None);
         assert_eq!((normalized.warn_pct, normalized.critical_pct), (50, 80));
         assert_eq!(normalized.gemini_plan, "auto");
+        assert_eq!(normalized.export_pct, 90);
+        assert_eq!(normalized.export_fmt, "txt");
     }
 
     #[test]
@@ -1214,6 +1285,9 @@ mod tests {
         settings.critical_pct = 90;
         settings.show_widget = false;
         settings.gemini_plan = "ai-pro".to_string();
+        settings.export_enabled = true;
+        settings.export_pct = 75;
+        settings.export_fmt = "md".to_string();
         let normalized = normalize_settings(settings);
         assert_eq!(
             normalized.models.get("claude").map(String::as_str),
@@ -1223,6 +1297,9 @@ mod tests {
         assert_eq!((normalized.warn_pct, normalized.critical_pct), (60, 90));
         assert!(!normalized.show_widget);
         assert_eq!(normalized.gemini_plan, "ai-pro");
+        assert!(normalized.export_enabled);
+        assert_eq!(normalized.export_pct, 75);
+        assert_eq!(normalized.export_fmt, "md");
     }
 
     #[test]
@@ -1248,12 +1325,18 @@ mod tests {
         settings.warn_pct = 60;
         settings.critical_pct = 90;
         settings.gemini_plan = "ai-plus".to_string();
+        settings.export_enabled = true;
+        settings.export_pct = 80;
+        settings.export_fmt = "json".to_string();
         let script = settings_apply_script(&settings, "claude");
         assert!(script.contains("\"selectedModel\":\"claude-sonnet-5\""));
         assert!(script.contains("\"customLimit\":90"));
         assert!(script.contains("\"ai_cm_safe_pct_claude\":90"));
         assert!(script.contains("\"aiCmGeminiPlan\":\"ai-plus\""));
         assert!(script.contains("\"aiCmProactiveThresholds\":[60,75,90]"));
+        assert!(script.contains("\"aiCmAutoExport\":true"));
+        assert!(script.contains("\"aiCmAutoExportPct\":80"));
+        assert!(script.contains("\"aiCmAutoExportFmt\":\"json\""));
         assert!(script.contains("newValue"));
         assert!(script.contains("__aiCmHubNotifyStorage"));
         assert!(script.contains("localStorage.setItem('ai_cm_'+k"));
@@ -1268,6 +1351,19 @@ mod tests {
         assert_eq!(back.warn_pct, settings.warn_pct);
         assert_eq!(back.critical_pct, settings.critical_pct);
         assert_eq!(back.models.len(), settings.models.len());
+        assert_eq!(back.export_enabled, settings.export_enabled);
+        assert_eq!(back.export_pct, settings.export_pct);
+        assert_eq!(back.export_fmt, settings.export_fmt);
+    }
+
+    #[test]
+    fn old_settings_without_export_fields_get_safe_defaults() {
+        let old = r#"{"version":1,"models":{"chatgpt":"auto"},"limitPct":null,"warnPct":50,"criticalPct":80,"showWidget":true,"geminiPlan":"auto"}"#;
+        let parsed: HubSettings = serde_json::from_str(old).expect("old settings parse");
+        let normalized = normalize_settings(parsed);
+        assert!(!normalized.export_enabled);
+        assert_eq!(normalized.export_pct, 90);
+        assert_eq!(normalized.export_fmt, "txt");
     }
 
     const MAIN_CONFIG: &str = include_str!("../tauri.conf.json");
