@@ -1,16 +1,18 @@
 # Автообновление AI Context Hub — 2026-12-14
 
 Статус: **реализовано, опубликовано и проверено локально и живьём (2026-12-15);
-текущий релиз — v0.1.3 (2026-12-20, диалог «Сохранить как» при экспорте,
-подписанная сборка).**
+текущий релиз — v0.1.4 (2026-12-20, исправления overlay Gemini и лишнего
+бейджа, подписанная сборка).**
 В `tauri.conf.json` и тестовом overlay стоит production pubkey
 (`09D0D3145E5E52B3`), endpoint —
 `https://github.com/shtakan/ai-context-hub/releases/latest/download/latest.json`
 (публичный репозиторий `https://github.com/shtakan/ai-context-hub`).
-Опубликован GitHub Release `v0.1.3` с установщиком и `latest.json`; живой
-endpoint, подпись, ассеты и dry-run обновления 0.1.2 → 0.1.3 проверены
-2026-12-20. Ранее: `v0.1.2` (2026-12-20, экспорт чата), `v0.1.1` (2026-12-19,
-новая иконка), `v0.1.0` (2026-12-15, первый production-релиз). См.
+Опубликован GitHub Release `v0.1.4` с установщиком и `latest.json`; живой
+endpoint, подпись, ассеты и dry-run обновления 0.1.3 → 0.1.4 проверены
+2026-12-20. Ранее: `v0.1.3` (2026-12-20, диалог «Сохранить как»), `v0.1.2`
+(2026-12-20, экспорт чата), `v0.1.1` (2026-12-19, новая иконка), `v0.1.0`
+(2026-12-15, первый production-релиз). См.
+[FIX-OVERLAY-GEMINI-2026-12-20.md](FIX-OVERLAY-GEMINI-2026-12-20.md),
 [EXPORT-2026-12-20.md](EXPORT-2026-12-20.md),
 [VERIFY-AUTO-UPDATE-2026-12-20.md](VERIFY-AUTO-UPDATE-2026-12-20.md),
 [VERIFY-AUTO-UPDATE-2026-12-19.md](VERIFY-AUTO-UPDATE-2026-12-19.md) и
@@ -164,25 +166,27 @@ npx tauri signer sign --app-version <version> -f <key> --password <password> <se
 Канал — статический HTTPS-манифест `latest.json` + установщик. Endpoint в
 `tauri.conf.json`:
 `https://github.com/shtakan/ai-context-hub/releases/latest/download/latest.json`.
-**Текущий опубликованный релиз — GitHub Release `v0.1.3`** (2026-12-20, tag
-`v0.1.3` → `3635c8b`, draft=false, prerelease=false, latest=true) с ассетами:
+**Текущий опубликованный релиз — GitHub Release `v0.1.4`** (2026-12-20, tag
+`v0.1.4` → `3b5f483`, draft=false, prerelease=false, latest=true) с ассетами:
 
-- `AI.Context.Hub_0.1.3_x64-setup.exe` — 2 213 418 B, SHA-256
-  `90E6A5F8CDFA7B62BF8B6005903751F0A13F955C1DD050CE10ADDFE981C8FC24`
-  (диалог «Сохранить как» при экспорте; GitHub нормализовал пробелы в имени
-  файла в точки);
-- `latest.json` — 1 491 B, version `0.1.3`.
+- `AI.Context.Hub_0.1.4_x64-setup.exe` — 2 213 328 B, SHA-256
+  `AE12FF8B1166F1A144087ABD3EC49858CBC444D861F8C2DF71098170E0E90B97`
+  (исправления overlay Gemini и лишнего бейджа; GitHub нормализовал пробелы в
+  имени файла в точки);
+- `latest.json` — 1 506 B, version `0.1.4`.
 
 ```powershell
 node tools/make-latest-json.mjs `
-  --version 0.1.3 `
-  --notes "AI Context Hub v0.1.3: Save As dialog for exported chat files (choose location, cancel skips, overwrite confirm), no extra WebView2 multi-download prompt" `
-  --url "https://github.com/shtakan/ai-context-hub/releases/download/v0.1.3/AI.Context.Hub_0.1.3_x64-setup.exe" `
-  --signature-file "src-tauri/target/release/bundle/nsis/AI Context Hub_0.1.3_x64-setup.exe.sig" `
+  --version 0.1.4 `
+  --notes "AI Context Hub v0.1.4: fix duplicate placeholder badge when opening extension settings overlay; fix Settings/Export button on Gemini (Trusted Types + CSP nonce support)" `
+  --url "https://github.com/shtakan/ai-context-hub/releases/download/v0.1.4/AI.Context.Hub_0.1.4_x64-setup.exe" `
+  --signature-file "src-tauri/target/release/bundle/nsis/AI Context Hub_0.1.4_x64-setup.exe.sig" `
   --out latest.json
 ```
 
-Предыдущие релизы: `v0.1.2` (2026-12-20, tag `v0.1.2` → `d6f74ac`, экспорт
+Предыдущие релизы: `v0.1.3` (2026-12-20, tag `v0.1.3` → `3635c8b`, диалог
+«Сохранить как»: `AI.Context.Hub_0.1.3_x64-setup.exe` 2 213 418 B,
+`latest.json` 1 491 B), `v0.1.2` (2026-12-20, tag `v0.1.2` → `d6f74ac`, экспорт
 чата: `AI.Context.Hub_0.1.2_x64-setup.exe` 2 212 440 B, `latest.json`
 1 485 B), `v0.1.1` (2026-12-19, tag `v0.1.1` → `621c60d`, новая иконка:
 `AI.Context.Hub_0.1.1_x64-setup.exe` 2 180 434 B, `latest.json` 1 423 B) и
@@ -322,25 +326,48 @@ Tauri/minisign-подпись. Пример `latest.json` (static format):
   [VERIFY-AUTO-UPDATE-2026-12-20.md](VERIFY-AUTO-UPDATE-2026-12-20.md);
   полный E2E (реальная установка 0.1.3 через updater) не выполнялся.
 
+### Публикация v0.1.4 (2026-12-20)
+
+- Исправления overlay (см.
+  [FIX-OVERLAY-GEMINI-2026-12-20.md](FIX-OVERLAY-GEMINI-2026-12-20.md)):
+  бандл выполняется только в top frame (нет лишнего бейджа с «—» в iframe
+  настроек), Trusted Types политика для `srcdoc` на Gemini (кнопка «Настройки
+  и экспорт» открывает overlay); версия 0.1.4 (`3b5f483`, коммиты
+  `b7cddc7`/`3b5f483`).
+- Владелец собрал подписанный установщик с production-ключом (пароль вводился
+  скрыто; первая попытка упала из-за пути вместо base64-содержимого ключа в
+  `TAURI_SIGNING_PRIVATE_KEY`, повтор с содержимым файла успешен):
+  `AI Context Hub_0.1.4_x64-setup.exe` 2 213 328 B / SHA-256
+  `AE12FF8B1166F1A144087ABD3EC49858CBC444D861F8C2DF71098170E0E90B97`,
+  `.sig` 444 B, `version:0.1.4`, key id `09D0D3145E5E52B3`; основная и global
+  подписи проверены — valid.
+- `latest.json` 1 506 B; GitHub Release `v0.1.4` (latest) с установщиком и
+  манифестом; живой endpoint вернул HTTP 200, version `0.1.4`, подпись
+  совпала с `.sig`, скачанный `.exe` совпал по размеру и SHA-256.
+- Живая dry-run проверка обновления 0.1.3 → 0.1.4 (обнаружение, скачивание и
+  проверка подписи без установки) пройдена 2026-12-20 — см.
+  [VERIFY-AUTO-UPDATE-2026-12-20.md](VERIFY-AUTO-UPDATE-2026-12-20.md);
+  полный E2E (реальная установка 0.1.4 через updater) не выполнялся.
+
 ## Ограничения
 
 - **Windows-only:** NSIS, WebView2 и Windows-ветка установки updater;
   MSI, ARM64 и другие ОС не настраивались и не проверялись.
-- **Опубликованный канал:** GitHub Release `v0.1.3` с `latest.json` и
+- **Опубликованный канал:** GitHub Release `v0.1.4` с `latest.json` и
   установщиком доступен через
   `https://github.com/shtakan/ai-context-hub/releases/latest/download/latest.json`;
   живой endpoint, подпись и ассеты проверены 2026-12-20 (предыдущие проверки —
-  2026-12-20 для v0.1.2, 2026-12-19 и 2026-12-15). Офлайн-запуск не ломается
-  (ошибка автопроверки тихая, ручная — `Update failed`).
+  2026-12-20 для v0.1.3/v0.1.2, 2026-12-19 и 2026-12-15). Офлайн-запуск не
+  ломается (ошибка автопроверки тихая, ручная — `Update failed`).
 - **Нет Authenticode:** production minisign-ключ настроен и проверен;
   подпись Tauri/minisign защищает целостность и подлинность обновления, но
   установщик не подписан сертификатом Windows, поэтому SmartScreen может
   предупреждать при первой установке. Кода подписи Authenticode и MSI нет.
-- **Версия и тег:** текущий опубликованный релиз — `v0.1.3` (tag `v0.1.3` →
-  `3635c8b`), версия в репозитории — `0.1.3`; предыдущие `v0.1.2` (tag
-  `v0.1.2` → `d6f74ac`), `v0.1.1` (tag `v0.1.1` → `621c60d`) и `v0.1.0` (tag
-  `v0.1.0` → `4edaae4`) остаются доступными. Следующий bump/тег/релиз — только
-  по прямой команде.
+- **Версия и тег:** текущий опубликованный релиз — `v0.1.4` (tag `v0.1.4` →
+  `3b5f483`), версия в репозитории — `0.1.4`; предыдущие `v0.1.3` (tag
+  `v0.1.3` → `3635c8b`), `v0.1.2` (tag `v0.1.2` → `d6f74ac`), `v0.1.1` (tag
+  `v0.1.1` → `621c60d`) и `v0.1.0` (tag `v0.1.0` → `4edaae4`) остаются
+  доступными. Следующий bump/тег/релиз — только по прямой команде.
 - **Автопроверка** выполняется один раз при старте панели (через 2.5 с) и
   вручную; периодического опроса, каналов beta/stable и staged rollout нет.
 - **Прогресс** идёт только в `hubbar`; окно настроек этапа A не менялось.
