@@ -46,12 +46,12 @@ candidate.
   public key (key id `09D0D3145E5E52B3`) and the GitHub Releases endpoint
   (`https://github.com/shtakan/ai-context-hub/releases/latest/download/latest.json`)
   are configured; a local end-to-end check with a production-key-signed build
-  passed on 2026-12-15, and GitHub Release `v0.1.1` (new icon; installer +
-  `latest.json`) is published and verified live (2026-12-19). See
+  passed on 2026-12-15, and GitHub Release `v0.1.2` (chat export; installer +
+  `latest.json`) is published and verified live (2026-12-20). See
   [docs/AUTO-UPDATE-2026-12-14.md](docs/AUTO-UPDATE-2026-12-14.md),
-  [docs/VERIFY-AUTO-UPDATE-2026-12-15.md](docs/VERIFY-AUTO-UPDATE-2026-12-15.md)
-  and
-  [docs/VERIFY-AUTO-UPDATE-2026-12-19.md](docs/VERIFY-AUTO-UPDATE-2026-12-19.md).
+  [docs/VERIFY-AUTO-UPDATE-2026-12-15.md](docs/VERIFY-AUTO-UPDATE-2026-12-15.md),
+  [docs/VERIFY-AUTO-UPDATE-2026-12-19.md](docs/VERIFY-AUTO-UPDATE-2026-12-19.md)
+  and [docs/EXPORT-2026-12-20.md](docs/EXPORT-2026-12-20.md).
 - Gemini partial bases are marked in the top bar: `…` for a tiny base and
   `~12.0%` for a partial base. A hub-only loader flag forces the overlay
   fallback on short visible chats, so older turns load on the first entry.
@@ -103,7 +103,7 @@ candidate.
   a new tokenizer.
 - No Authenticode code signing or MSI yet. Updating is Windows/NSIS-only; the
   production pubkey and GitHub Releases channel
-  (`https://github.com/shtakan/ai-context-hub`) are live with release `v0.1.1`.
+  (`https://github.com/shtakan/ai-context-hub`) are live with release `v0.1.2`.
   See [docs/AUTO-UPDATE-2026-12-14.md](docs/AUTO-UPDATE-2026-12-14.md). Remote
   pages get no Tauri IPC capability.
 - All four sites are wired and signed in. A session can expire or hit a fresh
@@ -344,9 +344,9 @@ This is intentional: see
 - The DeepSeek login page shows an “unusual environment” warning inside
   WebView2. It can be dismissed and the password form works, but this may change.
 - Updating is Windows/NSIS-only. The production pubkey and GitHub Releases
-  channel are live: GitHub Release `v0.1.1` provides `latest.json` and the
-  installer (verified live on 2026-12-19; first release `v0.1.0` verified on
-  2026-12-15). The installer is not Authenticode-signed.
+  channel are live: GitHub Release `v0.1.2` provides `latest.json` and the
+  installer (published 2026-12-20; `v0.1.1` verified 2026-12-19, `v0.1.0`
+  verified 2026-12-15). The installer is not Authenticode-signed.
 
 ## Next steps
 
@@ -375,8 +375,8 @@ This is intentional: see
    and
    [docs/VERIFY-AUTO-UPDATE-2026-12-15.md](docs/VERIFY-AUTO-UPDATE-2026-12-15.md).
    Production pubkey, public repository `shtakan/ai-context-hub`, GitHub Release
-   `v0.1.1` (installer + `latest.json`, published 2026-12-19; see
-   [docs/VERIFY-AUTO-UPDATE-2026-12-19.md](docs/VERIFY-AUTO-UPDATE-2026-12-19.md))
-   and the GitHub Releases endpoint are live. Remaining: optional Authenticode
-   signing and future releases. Do not publish or start release work without a
-   direct owner request.
+   `v0.1.2` (installer + `latest.json`, published 2026-12-20; see
+   [docs/EXPORT-2026-12-20.md](docs/EXPORT-2026-12-20.md)) and the GitHub
+   Releases endpoint are live. Remaining: optional Authenticode signing,
+   PDF export and future releases. Do not publish or start release work without
+   a direct owner request.
