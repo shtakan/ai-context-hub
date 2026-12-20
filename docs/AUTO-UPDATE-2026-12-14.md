@@ -131,7 +131,7 @@ dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEYyQTMxNUI2Qjc5NzVCMEYKUldR
 использует из `%LOCALAPPDATA%\tauri\NSIS` (`makensis.exe`).
 
 ```powershell
-# Версия берётся из src-tauri/tauri.conf.json (сейчас 0.1.3);
+# Версия берётся из src-tauri/tauri.conf.json (сейчас 0.1.4);
 # перед релизом поднять её согласованно (tauri.conf.json / Cargo.toml / package.json).
 $env:TAURI_SIGNING_PRIVATE_KEY = 'C:\secure\ai-context-hub.key'   # путь или содержимое ключа
 $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = '<пароль ключа>'

@@ -1416,7 +1416,7 @@ mod tests {
     #[test]
     fn main_config_builds_nsis_with_safe_updater_channel() {
         let config: Value = serde_json::from_str(MAIN_CONFIG).expect("valid main config");
-        assert_eq!(config["version"], "0.1.3");
+        assert_eq!(config["version"], "0.1.4");
         assert_eq!(config["bundle"]["active"], true);
         assert_eq!(config["bundle"]["targets"], json!(["nsis"]));
         assert_eq!(config["bundle"]["createUpdaterArtifacts"], true);
