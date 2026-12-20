@@ -33,8 +33,10 @@ candidate.
   `options.html`/`options.js` UI as the browser extension, in an iframe). It
   provides manual export of the current chat as **MD / JSON / TXT** (the PDF
   print button is hidden in hub), plus the other extension tools (archive,
-  diagnostics, settings). Exported files are saved to the user's **Downloads**
-  folder by a native WebView2 download handler (unique names, no overwrite);
+  diagnostics, settings). Exported files are saved through the native **Save As**
+  dialog (starts in Downloads with the exporter's filename and type filter;
+  cancel skips the download; overwrite is confirmed by the dialog); consecutive
+  exports don't trigger WebView2's extra "multiple downloads" permission prompt;
   auto-export at the configured threshold/format is applied globally by the hub
   Settings window. See [docs/EXPORT-2026-12-20.md](docs/EXPORT-2026-12-20.md).
 - Automatic updates (Windows/NSIS): the top bar has an update button (`⤓`) and
