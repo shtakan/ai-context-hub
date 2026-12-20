@@ -18,15 +18,25 @@ candidate.
   percentage and a reload button.
 - A local settings window (⚙ in the bar) stores preferences in the hub
   profile: a per-site model override, the context limit (% of the automatic
-  limit), badge warning/critical zones, in-page widget visibility and the
-  Gemini plan. It contains no API keys. Live webviews are updated without a
-  reload; lazy tabs receive the settings on their first load. Re-verified
-  2026-12-14 on four local stub origins without logins: save/restart
+  limit), badge warning/critical zones, in-page widget visibility, the
+  Gemini plan and auto-export (enabled, threshold % and format `txt`/`md`/`json`
+  applied to all four tabs). It contains no API keys. Live webviews are updated
+  without a reload; lazy tabs receive the settings on their first load.
+  Re-verified 2026-12-14 on four local stub origins without logins: save/restart
   persistence, live update, badge zones and the widget toggle; see
   `docs/VERIFY-SETTINGS-2026-12-14.md`. Steps 3–8 were then passed on a real
   Gemini chat (limit, badge zones and ring, widget toggle, Gemini plan, model
   override, reload/restart, other sites' keys); see
   `docs/USABILITY-SETTINGS-2026-12-14.md`.
+- Chat export: the `⇩` button in the top bar (and `⚙ Настройки и экспорт` in the
+  in-page widget panel) opens the embedded extension options page (same
+  `options.html`/`options.js` UI as the browser extension, in an iframe). It
+  provides manual export of the current chat as **MD / JSON / TXT** (the PDF
+  print button is hidden in hub), plus the other extension tools (archive,
+  diagnostics, settings). Exported files are saved to the user's **Downloads**
+  folder by a native WebView2 download handler (unique names, no overwrite);
+  auto-export at the configured threshold/format is applied globally by the hub
+  Settings window. See [docs/EXPORT-2026-12-20.md](docs/EXPORT-2026-12-20.md).
 - Automatic updates (Windows/NSIS): the top bar has an update button (`⤓`) and
   status chip. The hub checks the configured channel once shortly after startup
   (silently) and on click; an available update is confirmed with a second click
@@ -282,6 +292,9 @@ This is intentional: see
 
 - The top bar is a separate webview. If a site opens a full-screen modal, it can
   cover the bar until the modal is dismissed.
+- PDF export is not available in the hub options overlay (the print page uses
+  `chrome.tabs.create` + `chrome.runtime.getURL` and is not shipped in the hub
+  shell); MD, JSON and TXT export are available.
 - `eval_with_callback` is a Tauri API behind the `unstable` feature; it may
   change in future Tauri releases.
 - `ai-context-monitor/content.js` is copied from the main extension repo and
