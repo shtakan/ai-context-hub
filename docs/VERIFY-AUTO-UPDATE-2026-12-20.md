@@ -41,3 +41,23 @@ GitHub-канал обновлений, обнаружение версии, с�
 
 - Полный E2E (реальная установка 0.1.2 через updater, перезапуск, проверка
   `available:false`) не выполнялся — выбран режим dry-run.
+
+## Живая проверка 0.1.2 → 0.1.3 (dry-run) — 2026-12-20
+
+Статус: **PASS (dry-run).** Аналогично предыдущей проверке, после публикации
+`v0.1.3`; реальная установка 0.1.3 через updater не выполнялась.
+
+- Baseline: официальный `AI.Context.Hub_0.1.2_x64-setup.exe` (2 212 440 B,
+  SHA-256 `FA8FC9939BF091EEC715B53AF0E931B432DA096F669A76D039A50A6159079EA3`
+  — совпал) тихо установлен во временный каталог
+  `C:\Temp\hub-updater-install-test`; `ProductVersion 0.1.2`.
+- Запуск с временным профилем, четырьмя заглушками `127.0.0.1:8781–8784` и
+  CDP `127.0.0.1:9335`.
+- Автопроверка при старте: чип `Update v0.1.3` (`update-chip available`).
+- `hub_check_update` → `{currentVersion:"0.1.2", available:true,
+  version:"0.1.3", publishedAt:"2026-12-20T13:42:21.966Z", notes:"..."}`.
+- `hub_download_install_update {dryRun:true}` → `{version:"0.1.3",
+  bytes:2213418, signatureVerified:true, installed:false, dryRun:true}`.
+- Очистка: процесс и stub-сервер остановлены; `uninstall.exe /S` → exit 0,
+  каталог установки и запись Uninstall удалены, процессов нет; временные
+  каталоги удалены.
