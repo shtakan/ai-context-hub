@@ -703,11 +703,19 @@ fn add_site_webview(
     let url: Url = site_url(site).parse().expect("site URL must parse");
     eprintln!("[hub] create webview {}", site.webview);
 
+    let mut bundle = String::new();
+    // The WebView2 initialization script runs in every frame, including the
+    // srcdoc options iframe. The extension content bundle is top-frame only
+    // (same as the browser extension); otherwise content.js adds a second
+    // placeholder widget inside the options iframe on Google/other sites.
+    bundle.push_str("(function () {\nif (window.top !== window) return;\n");
+    bundle.push_str(HUB_BUNDLE);
+    bundle.push_str("\n})();\n");
     let builder = WebviewBuilder::new(site.webview, WebviewUrl::External(url))
         .data_directory(profile)
         .user_agent(USER_AGENT)
         .additional_browser_args(PAKE_BROWSER_ARGS)
-        .initialization_script(HUB_BUNDLE)
+        .initialization_script(bundle)
         .disable_drag_drop_handler()
         .focused(false)
         .on_navigation(nav_allowed)

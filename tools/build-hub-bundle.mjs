@@ -179,6 +179,28 @@ bundle += section('pake-settings', `
     return html.split('<script>').join('<script nonce="' + attr + '">');
   }
 
+  // Google sites (Gemini, AI Studio) enforce Trusted Types; assigning a plain
+  // string to iframe.srcdoc throws there. Create a pass-through policy once;
+  // their CSP has no trusted-types allowlist, so the name is accepted.
+  var trustedHtmlPolicy = null;
+  function toTrustedHtml(html) {
+    try {
+      if (!window.trustedTypes || typeof window.trustedTypes.createPolicy !== 'function') return html;
+      if (!trustedHtmlPolicy) {
+        try {
+          trustedHtmlPolicy = window.trustedTypes.createPolicy('ai-context-hub-options', {
+            createHTML: function (value) { return value; }
+          });
+        } catch (e) {
+          trustedHtmlPolicy = null;
+        }
+      }
+      return trustedHtmlPolicy ? trustedHtmlPolicy.createHTML(html) : html;
+    } catch (e) {
+      return html;
+    }
+  }
+
   function focusExportSection(frame) {
     try {
       var doc = frame.contentDocument;
@@ -204,7 +226,7 @@ bundle += section('pake-settings', `
     frame.setAttribute('title', 'AI Context Monitor - options');
     frame.style.cssText = 'width:440px;max-width:96vw;height:min(800px,92vh);border:0;border-radius:14px;background:#fff;box-shadow:0 20px 60px rgba(0,0,0,.35);';
     frame.addEventListener('load', function () { bindFrame(frame); if (section === 'export') focusExportSection(frame); });
-    frame.srcdoc = applyCspNonce(OPTIONS_HTML, getCspNonce());
+    frame.srcdoc = toTrustedHtml(applyCspNonce(OPTIONS_HTML, getCspNonce()));
     overlay.__frame = frame;
 
     var close = document.createElement('button');
