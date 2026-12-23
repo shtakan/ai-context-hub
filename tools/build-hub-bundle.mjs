@@ -121,6 +121,84 @@ for (const platform of PLATFORMS) {
 bundle += section('content.js', read('content.js'));
 bundle += section('hub/spa-watch.js', read('../hub/spa-watch.js'));
 
+// Auto-collapse DeepSeek reasoning chains ("Думал N секунд" / "Thought for N
+// seconds") by clicking the site's own header, so behavior and animation stay
+// native. Existing and newly streamed blocks collapse; a block the user
+// expanded manually is marked and never auto-collapsed again. Ported from
+// ai-desktop-app / DeepSeek-Monitor.
+bundle += section('pake-think-collapse', `
+(function () {
+  if (String(location.hostname || '').indexOf('deepseek') === -1) return;
+  if (window.__aiCmThinkCollapseInstalled) return;
+  window.__aiCmThinkCollapseInstalled = true;
+
+  var THINK_RE = /(Думал|Думаю|Размышлял|Размышляю|Thought|Thinking|思考|已思考)/i;
+  var autoClicking = false;
+
+  function findHeader(block) {
+    if (!block) return null;
+    for (var i = 0; i < block.children.length; i++) {
+      var c = block.children[i];
+      if (c.classList && c.classList.contains('ds-think-content')) continue;
+      var txt = (c.textContent || '').trim();
+      if (txt && txt.length < 80 && THINK_RE.test(txt)) return c;
+    }
+    return null;
+  }
+
+  function collapseOne(content) {
+    var block = content.parentElement;
+    if (!block) return false;
+    if (block.getAttribute('data-ai-cm-think-auto') === '1') return false;
+    if (block.getAttribute('data-ai-cm-think-manual') === '1') return false;
+    var msg = block.closest ? block.closest('.ds-message') : null;
+    if (msg && msg.getAttribute('data-ai-cm-think-manual') === '1') return false;
+    var header = findHeader(block);
+    if (!header) return false;
+    block.setAttribute('data-ai-cm-think-auto', '1');
+    autoClicking = true;
+    try { header.click(); } catch (e) {}
+    setTimeout(function () { autoClicking = false; }, 0);
+    return true;
+  }
+
+  function scan() {
+    var list = document.querySelectorAll('.ds-think-content');
+    for (var i = 0; i < list.length; i++) collapseOne(list[i]);
+  }
+
+  // A manual click on the header marks the block/message: never auto-collapse it.
+  document.addEventListener('click', function (ev) {
+    if (autoClicking) return;
+    var n = ev.target;
+    for (var i = 0; i < 7 && n; i++, n = n.parentElement) {
+      var header = findHeader(n);
+      if (header && (header === ev.target || header.contains(ev.target))) {
+        n.setAttribute('data-ai-cm-think-manual', '1');
+        var msg = n.closest ? n.closest('.ds-message') : null;
+        if (msg) msg.setAttribute('data-ai-cm-think-manual', '1');
+        return;
+      }
+    }
+  }, true);
+
+  var timer = null;
+  function schedule() {
+    if (timer) return;
+    timer = setTimeout(function () { timer = null; scan(); }, 150);
+  }
+
+  var mo = new MutationObserver(function (muts) {
+    for (var i = 0; i < muts.length; i++) {
+      if (muts[i].addedNodes && muts[i].addedNodes.length) { schedule(); return; }
+    }
+  });
+  try { mo.observe(document.body || document.documentElement, { childList: true, subtree: true }); } catch (e) {}
+  setInterval(schedule, 2000);
+  scan();
+})();
+`);
+
 // Embedded extension options page (manual export MD/JSON/TXT, archive,
 // diagnostics, extension settings). Auto-export and the PDF print button are
 // hidden here: hub owns auto-export globally in its local Settings window, and

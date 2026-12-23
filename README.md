@@ -39,6 +39,14 @@ candidate.
   exports don't trigger WebView2's extra "multiple downloads" permission prompt;
   auto-export at the configured threshold/format is applied globally by the hub
   Settings window. See [docs/EXPORT-2026-12-20.md](docs/EXPORT-2026-12-20.md).
+- DeepSeek reasoning chains are **collapsed by default**, same as
+  DeepSeek-Monitor / `ai-desktop-app`: blocks with `.ds-think-content`
+  ("Думал N секунд" / "Thought for N seconds") are collapsed by a native click
+  on the site header — both when a chat is opened and for new streamed
+  responses. A block expanded manually by the user is marked and never
+  auto-collapsed again. Reasoning still reaches export through the DeepSeek
+  network interceptors; the DOM-only fallback may not see it while collapsed.
+  See [docs/DEEPSEEK-THINK-COLLAPSE-2026-12-23.md](docs/DEEPSEEK-THINK-COLLAPSE-2026-12-23.md).
 - Automatic updates (Windows/NSIS): the top bar has an update button (`⤓`) and
   status chip. The hub checks the configured channel once shortly after startup
   (silently) and on click; an available update is confirmed with a second click
