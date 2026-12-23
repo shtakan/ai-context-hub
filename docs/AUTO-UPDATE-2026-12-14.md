@@ -1,17 +1,19 @@
 # Автообновление AI Context Hub — 2026-12-14
 
 Статус: **реализовано, опубликовано и проверено локально и живьём (2026-12-15);
-текущий релиз — v0.1.4 (2026-12-20, исправления overlay Gemini и лишнего
-бейджа, подписанная сборка).**
+текущий релиз — v0.1.5 (2026-12-23, автосворачивание цепочек рассуждений
+DeepSeek, подписанная сборка).**
 В `tauri.conf.json` и тестовом overlay стоит production pubkey
 (`09D0D3145E5E52B3`), endpoint —
 `https://github.com/shtakan/ai-context-hub/releases/latest/download/latest.json`
 (публичный репозиторий `https://github.com/shtakan/ai-context-hub`).
-Опубликован GitHub Release `v0.1.4` с установщиком и `latest.json`; живой
-endpoint, подпись, ассеты и dry-run обновления 0.1.3 → 0.1.4 проверены
-2026-12-20. Ранее: `v0.1.3` (2026-12-20, диалог «Сохранить как»), `v0.1.2`
-(2026-12-20, экспорт чата), `v0.1.1` (2026-12-19, новая иконка), `v0.1.0`
-(2026-12-15, первый production-релиз). См.
+Опубликован GitHub Release `v0.1.5` с установщиком и `latest.json`; живой
+endpoint, подпись, ассеты и dry-run обновления 0.1.4 → 0.1.5 проверены
+2026-12-23. Ранее: `v0.1.4` (2026-12-20, overlay Gemini и лишний бейдж),
+`v0.1.3` (2026-12-20, диалог «Сохранить как»), `v0.1.2` (2026-12-20, экспорт
+чата), `v0.1.1` (2026-12-19, новая иконка), `v0.1.0` (2026-12-15, первый
+production-релиз). См.
+[DEEPSEEK-THINK-COLLAPSE-2026-12-23.md](DEEPSEEK-THINK-COLLAPSE-2026-12-23.md),
 [FIX-OVERLAY-GEMINI-2026-12-20.md](FIX-OVERLAY-GEMINI-2026-12-20.md),
 [EXPORT-2026-12-20.md](EXPORT-2026-12-20.md),
 [VERIFY-AUTO-UPDATE-2026-12-20.md](VERIFY-AUTO-UPDATE-2026-12-20.md),
@@ -166,25 +168,27 @@ npx tauri signer sign --app-version <version> -f <key> --password <password> <se
 Канал — статический HTTPS-манифест `latest.json` + установщик. Endpoint в
 `tauri.conf.json`:
 `https://github.com/shtakan/ai-context-hub/releases/latest/download/latest.json`.
-**Текущий опубликованный релиз — GitHub Release `v0.1.4`** (2026-12-20, tag
-`v0.1.4` → `3b5f483`, draft=false, prerelease=false, latest=true) с ассетами:
+**Текущий опубликованный релиз — GitHub Release `v0.1.5`** (2026-12-23, tag
+`v0.1.5` → `71cc757`, draft=false, prerelease=false, latest=true) с ассетами:
 
-- `AI.Context.Hub_0.1.4_x64-setup.exe` — 2 213 328 B, SHA-256
-  `AE12FF8B1166F1A144087ABD3EC49858CBC444D861F8C2DF71098170E0E90B97`
-  (исправления overlay Gemini и лишнего бейджа; GitHub нормализовал пробелы в
-  имени файла в точки);
-- `latest.json` — 1 506 B, version `0.1.4`.
+- `AI.Context.Hub_0.1.5_x64-setup.exe` — 2 213 861 B, SHA-256
+  `2743EF368F0AE02FD91E1FC8EB55DF4BF8873ED1C5DA3058299F47DB8F1971B7`
+  (автосворачивание цепочек рассуждений DeepSeek; GitHub нормализовал пробелы
+  в имени файла в точки);
+- `latest.json` — 1 471 B, version `0.1.5`.
 
 ```powershell
 node tools/make-latest-json.mjs `
-  --version 0.1.4 `
-  --notes "AI Context Hub v0.1.4: fix duplicate placeholder badge when opening extension settings overlay; fix Settings/Export button on Gemini (Trusted Types + CSP nonce support)" `
-  --url "https://github.com/shtakan/ai-context-hub/releases/download/v0.1.4/AI.Context.Hub_0.1.4_x64-setup.exe" `
-  --signature-file "src-tauri/target/release/bundle/nsis/AI Context Hub_0.1.4_x64-setup.exe.sig" `
+  --version 0.1.5 `
+  --notes "AI Context Hub v0.1.5: DeepSeek reasoning chains auto-collapse by default via native header click; manually expanded blocks stay open" `
+  --url "https://github.com/shtakan/ai-context-hub/releases/download/v0.1.5/AI.Context.Hub_0.1.5_x64-setup.exe" `
+  --signature-file "src-tauri/target/release/bundle/nsis/AI Context Hub_0.1.5_x64-setup.exe.sig" `
   --out latest.json
 ```
 
-Предыдущие релизы: `v0.1.3` (2026-12-20, tag `v0.1.3` → `3635c8b`, диалог
+Предыдущие релизы: `v0.1.4` (2026-12-20, tag `v0.1.4` → `3b5f483`, overlay
+Gemini и лишний бейдж: `AI.Context.Hub_0.1.4_x64-setup.exe` 2 213 328 B,
+`latest.json` 1 506 B), `v0.1.3` (2026-12-20, tag `v0.1.3` → `3635c8b`, диалог
 «Сохранить как»: `AI.Context.Hub_0.1.3_x64-setup.exe` 2 213 418 B,
 `latest.json` 1 491 B), `v0.1.2` (2026-12-20, tag `v0.1.2` → `d6f74ac`, экспорт
 чата: `AI.Context.Hub_0.1.2_x64-setup.exe` 2 212 440 B, `latest.json`
@@ -349,25 +353,47 @@ Tauri/minisign-подпись. Пример `latest.json` (static format):
   [VERIFY-AUTO-UPDATE-2026-12-20.md](VERIFY-AUTO-UPDATE-2026-12-20.md);
   полный E2E (реальная установка 0.1.4 через updater) не выполнялся.
 
+### Публикация v0.1.5 (2026-12-23)
+
+- Реализовано автосворачивание цепочек рассуждений DeepSeek (см.
+  [DEEPSEEK-THINK-COLLAPSE-2026-12-23.md](DEEPSEEK-THINK-COLLAPSE-2026-12-23.md)):
+  `pake-think-collapse` в hub-бандле, нативный клик по заголовку, ручное
+  раскрытие не трогается; версия 0.1.5 (`71cc757`, коммиты
+  `355583e`/`71cc757`).
+- Владелец собрал подписанный установщик с production-ключом (пароль вводился
+  скрыто, ключ передан содержимым файла):
+  `AI Context Hub_0.1.5_x64-setup.exe` 2 213 861 B / SHA-256
+  `2743EF368F0AE02FD91E1FC8EB55DF4BF8873ED1C5DA3058299F47DB8F1971B7`,
+  `.sig` 444 B, `version:0.1.5`, key id `09D0D3145E5E52B3`; основная и global
+  подписи проверены — valid.
+- `latest.json` 1 471 B; GitHub Release `v0.1.5` (latest) с установщиком и
+  манифестом; живой endpoint вернул HTTP 200, version `0.1.5`, подпись
+  совпала с `.sig`, скачанный `.exe` совпал по размеру и SHA-256.
+- Живая dry-run проверка обновления 0.1.4 → 0.1.5 (обнаружение, скачивание и
+  проверка подписи без установки) пройдена 2026-12-23 — см.
+  [VERIFY-AUTO-UPDATE-2026-12-20.md](VERIFY-AUTO-UPDATE-2026-12-20.md);
+  полный E2E (реальная установка 0.1.5 через updater) не выполнялся.
+
 ## Ограничения
 
 - **Windows-only:** NSIS, WebView2 и Windows-ветка установки updater;
   MSI, ARM64 и другие ОС не настраивались и не проверялись.
-- **Опубликованный канал:** GitHub Release `v0.1.4` с `latest.json` и
+- **Опубликованный канал:** GitHub Release `v0.1.5` с `latest.json` и
   установщиком доступен через
   `https://github.com/shtakan/ai-context-hub/releases/latest/download/latest.json`;
-  живой endpoint, подпись и ассеты проверены 2026-12-20 (предыдущие проверки —
-  2026-12-20 для v0.1.3/v0.1.2, 2026-12-19 и 2026-12-15). Офлайн-запуск не
-  ломается (ошибка автопроверки тихая, ручная — `Update failed`).
+  живой endpoint, подпись и ассеты проверены 2026-12-23 (предыдущие проверки —
+  2026-12-20 для v0.1.4/v0.1.3/v0.1.2, 2026-12-19 и 2026-12-15). Офлайн-запуск
+  не ломается (ошибка автопроверки тихая, ручная — `Update failed`).
 - **Нет Authenticode:** production minisign-ключ настроен и проверен;
   подпись Tauri/minisign защищает целостность и подлинность обновления, но
   установщик не подписан сертификатом Windows, поэтому SmartScreen может
   предупреждать при первой установке. Кода подписи Authenticode и MSI нет.
-- **Версия и тег:** текущий опубликованный релиз — `v0.1.4` (tag `v0.1.4` →
-  `3b5f483`), версия в репозитории — `0.1.4`; предыдущие `v0.1.3` (tag
-  `v0.1.3` → `3635c8b`), `v0.1.2` (tag `v0.1.2` → `d6f74ac`), `v0.1.1` (tag
-  `v0.1.1` → `621c60d`) и `v0.1.0` (tag `v0.1.0` → `4edaae4`) остаются
-  доступными. Следующий bump/тег/релиз — только по прямой команде.
+- **Версия и тег:** текущий опубликованный релиз — `v0.1.5` (tag `v0.1.5` →
+  `71cc757`), версия в репозитории — `0.1.5`; предыдущие `v0.1.4` (tag
+  `v0.1.4` → `3b5f483`), `v0.1.3` (tag `v0.1.3` → `3635c8b`), `v0.1.2` (tag
+  `v0.1.2` → `d6f74ac`), `v0.1.1` (tag `v0.1.1` → `621c60d`) и `v0.1.0` (tag
+  `v0.1.0` → `4edaae4`) остаются доступными. Следующий bump/тег/релиз — только
+  по прямой команде.
 - **Автопроверка** выполняется один раз при старте панели (через 2.5 с) и
   вручную; периодического опроса, каналов beta/stable и staged rollout нет.
 - **Прогресс** идёт только в `hubbar`; окно настроек этапа A не менялось.

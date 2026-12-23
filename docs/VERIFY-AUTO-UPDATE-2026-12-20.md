@@ -81,3 +81,23 @@ GitHub-канал обновлений, обнаружение версии, с�
 - Очистка: процесс, stub-сервер и оставшиеся WebView2-процессы временного
   профиля остановлены; `uninstall.exe /S` → exit 0, каталог установки и запись
   Uninstall удалены; временные каталоги удалены.
+
+## Живая проверка 0.1.4 → 0.1.5 (dry-run) — 2026-12-23
+
+Статус: **PASS (dry-run).** После публикации `v0.1.5`; реальная установка
+0.1.5 через updater не выполнялась.
+
+- Baseline: официальный `AI.Context.Hub_0.1.4_x64-setup.exe` (2 213 328 B,
+  SHA-256 `AE12FF8B1166F1A144087ABD3EC49858CBC444D861F8C2DF71098170E0E90B97`
+  — совпал) тихо установлен во временный каталог
+  `C:\Temp\hub-updater-install-test`; `ProductVersion 0.1.4`.
+- Запуск с временным профилем, четырьмя заглушками `127.0.0.1:8781–8784` и
+  CDP `127.0.0.1:9335`.
+- Автопроверка при старте: чип `Update v0.1.5` (`update-chip available`).
+- `hub_check_update` → `{currentVersion:"0.1.4", available:true,
+  version:"0.1.5", publishedAt:"2026-12-23T06:09:26.544Z", notes:"..."}`.
+- `hub_download_install_update {dryRun:true}` → `{version:"0.1.5",
+  bytes:2213861, signatureVerified:true, installed:false, dryRun:true}`.
+- Очистка: процесс, stub-сервер и WebView2-процессы временного профиля
+  остановлены; `uninstall.exe /S` → exit 0, каталог установки и запись
+  Uninstall удалены; временные каталоги удалены.
